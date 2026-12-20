@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-20
+
+### Added
+
+- **Horizon-Inspired Queue & Worker Monitor (`/queue`):** Per-queue workload cards (`mail` and `backups`), 60-minute hourly throughput sparkline, worker process registry with per-PID queue badges and `active`/`stale`/`paused` health indicators, recent jobs list, recent workflow runs inspector with inline Retry/Cancel controls, and per-job-type performance metrics (`Avg`/`Max` runtime).
+- **Dedicated `mail` & `backups` Queues:** Routed `SendLoginTokenEmail` to `mail` and `RunBackup` workflows to `backups` so long-running dumps never block login emails; split `docker/app.conf` into isolated `mysql-dumper-worker-mail` and `mysql-dumper-worker-backups` Supervisor workers, added `.air.queue.toml` for local multi-queue development, and added per-queue pause/resume/ping/clear actions (`?queue=mail|backups`).
+- **Automatic 5-Minute Idle Worker Heartbeats:** Scheduled `queue:heartbeat` every 5 minutes (`commands/schedule.go`) with per-queue `UniqueFor: 5m` deduplication to probe idle, unpaused queues automatically.
+
+### Changed
+
+- **View-Only Roles (`/role`):** Disabled role create, edit, and delete routes, handlers, and UI actions while keeping read-only listing (`name`, `slug`, `description`, `users_count`).
+
 ## [2.0.1] - 2026-12-20
 
 ### Changed
@@ -58,7 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v2.0.1...HEAD
-[2.0.1]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v2.0.0...v2.0.1
-[2.0.0]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v1.0.0...v2.0.0
-[1.0.0]: https://github.com/yayasanvitka/mysql-dumper-go/releases/tag/v1.0.0
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.0.1...v2.1.0
+[2.0.1]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v1.0.0...v2.0.0
+[1.0.0]: https://github.com/shadowbane/mysql-dumper-go/releases/tag/v1.0.0

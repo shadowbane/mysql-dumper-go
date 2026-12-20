@@ -10,7 +10,7 @@ A MySQL database backup manager built with **Laravel for Go** (`go.laravel.com`)
 - **Durable Multi-Stage Workflows (`workflows/run_backup.go`):** Built on `go.laravel.com/workflow`. Each backup survives worker restarts, fans out uploads concurrently across destinations, retries only failing destinations with exponential backoff, and deterministically resolves `Completed`, `Partially Failed`, or `Failed`.
 - **Multi-Destination Storage (`services/destinations`):** Local filesystem, S3-compatible object storage (auto single-PUT / 8 MiB multipart + presigned downloads), and SFTP (key & password auth), with upload size verification, MD5 hashing, and automatic rollback on failure.
 - **GFS Retention & Lock Protection (`services/cleanup`):** Scheduled cleanup preserving newest and locked backups, with backup-ID-verified Lock/Unlock confirmation.
-- **Full Admin & RILT UI:** Auto-refreshing dashboard, backup logs & detail timeline, data sources, schedules, dynamic settings & backup destinations, queue monitor, users, roles, drag-and-drop dynamic sidebar menu builder, user impersonation, passwordless email/passkey login, TOTP 2FA, and `en`/`id` i18n.
+- **Full Admin & RILT UI:** Auto-refreshing dashboard, backup logs & detail timeline, data sources, schedules, dynamic settings & backup destinations, Horizon-inspired queue monitor (separate `mail` & `backups` queues, throughput/metrics, idle heartbeats, workflow retry/cancel), users, view-only roles, drag-and-drop dynamic sidebar menu builder, user impersonation, passwordless email/passkey login, and `en`/`id` i18n.
 
 ---
 
@@ -176,7 +176,7 @@ npm run dev
 
 # Or run separately:
 npm run dev:server   # Go Air HTTP server + Vite HMR
-npm run dev:queue    # Go Air queue/workflow worker (auto-restarts on .env/Go changes)
+npm run dev:queue    # Go Air queue/workflow worker (.air.queue.toml: --queue=mail,backups,default --concurrency=2)
 go run . schedule:work
 ```
 
@@ -187,7 +187,7 @@ go run . schedule:work
 | Command | Description |
 | --- | --- |
 | `go run . serve` | Start the HTTP server (`SERVER_HOST`:`SERVER_PORT`) |
-| `go run . queue:work` | Process queued backup workflow runs |
+| `go run . queue:work --queue=mail,backups,default --concurrency=2` | Process queued mail jobs and backup workflow runs (production uses dedicated `--queue=mail,default` and `--queue=backups` Supervisor workers) |
 | `go run . schedule:work` | Run scheduled tasks every minute |
 | `go run . backups:dispatch-scheduled` | Dispatch automated backups due at the current UTC minute |
 | `go run . backups:cleanup` | Apply GFS retention cleanup (preserves newest & locked backups) |
