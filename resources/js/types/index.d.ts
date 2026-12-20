@@ -6,6 +6,7 @@ import { Permission } from '@/types/role';
 declare module '@inertiajs/core' {
     interface PageProps extends InertiaPageProps {
         name: string;
+        appVersion?: string;
         auth: Auth;
         sidebarOpen: boolean;
         locale: string;
@@ -29,6 +30,7 @@ declare module '@inertiajs/core' {
 
 export interface SharedData {
     name: string;
+    appVersion?: string;
     auth: Auth;
     sidebarOpen: boolean;
     locale: string;

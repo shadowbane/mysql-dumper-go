@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-20
+
+### Added
+
+- **Dynamic Settings & Post-Quantum Secret Vault (`services/secrets`, `services/settings`):** Database-backed runtime settings (`/settings`) with ML-KEM-1024 + HKDF-SHA3-512 + AES-256-GCM encryption backed by a mounted local keypair (`SECRETS_KEY_PATH`, `secrets:keygen`).
+- **Database-Managed Backup Destinations (`/destinations`):** Configure multiple S3-compatible, SSH-key-only SFTP, and Local destinations dynamically with encrypted credentials, active toggles, and live connection testing.
+- **Passwordless Authentication & Passkeys:** 8-character alphanumeric single-use email login tokens sent asynchronously over the queue (with dynamic SMTP settings + `.env` fallback and resend rate limiting), Cloudflare Turnstile protection, and WebAuthn Passkeys (`/account-settings/passkeys`) that bypass email codes and Turnstile.
+- **Admin Queue & Worker Monitor (`/queue`):** Real-time 5-second auto-refresh dashboard showing worker heartbeats, queue depth, active/failed jobs, workflow recovery, pause/resume, and remote worker restart (`laravel:queue-restart`).
+- **Single-Container Docker & CI/CD Pipeline:** Multi-stage `Dockerfile` running web, queue worker, and scheduler under Supervisor, GitHub Actions workflow (`.github/workflows/release-ecr.yml`) building multi-arch (`linux/amd64`, `linux/arm64`) images tagged with both version and `latest` on AWS ECR, and build-time version injection displayed in the application footer (`dev` locally).
+- **Updated Branding & Server-Side DataTable:** Custom DB Dumper logo/favicons, icon-only top navigation header, and upgraded server-side `DataTable` across Data Sources, Schedules, Destinations, Settings, Backup Logs, and Failed Jobs.
+
+### Changed
+
+- **S3-Only Backup Downloads:** Restricted archive downloads strictly to S3-compatible destinations (`403 Forbidden` for Local/SFTP files and disabled download buttons in the UI).
+
+### Removed
+
+- **PHP Session Bridge (`third_party/laravel-go-phpsession`):** Removed PHP session interoperability in favor of native Go Redis sessions (`SESSION_DRIVER=redis`).
+
 ## [1.0.0] - 2026-12-20
 
 ### Added
@@ -29,5 +48,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v1.0.0...HEAD
+[unreleased]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/yayasanvitka/mysql-dumper-go/releases/tag/v1.0.0

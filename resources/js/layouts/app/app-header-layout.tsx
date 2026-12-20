@@ -1,4 +1,5 @@
 import { AppContent } from '@/components/app-content';
+import { AppFooter } from '@/components/app-footer';
 import { AppHeader } from '@/components/app-header';
 import { AppShell } from '@/components/app-shell';
 import { ImpersonationBanner } from '@/components/impersonation-banner';
@@ -14,6 +15,7 @@ export default function AppHeaderLayout({
             <ImpersonationBanner />
             <AppHeader breadcrumbs={breadcrumbs} />
             <AppContent>{children}</AppContent>
+            <AppFooter />
         </AppShell>
     );
 }

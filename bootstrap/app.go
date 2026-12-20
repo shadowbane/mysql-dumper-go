@@ -27,6 +27,7 @@ import (
 	"app/routes"
 	"app/services"
 	"app/services/menu"
+	"app/version"
 	"app/workflows"
 )
 
@@ -110,8 +111,9 @@ func share(r *web.Request) (inertia.Props, error) {
 	}
 
 	return inertia.Props{
-		"name":    config.From(r).App.Name,
-		"appName": config.From(r).App.Name,
+		"name":       config.From(r).App.Name,
+		"appName":    config.From(r).App.Name,
+		"appVersion": version.Version,
 		"auth": inertia.Props{
 			"user": authUser,
 		},
