@@ -109,14 +109,8 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Post("/user/{user}/impersonate", users.Impersonate).Name("user.impersonate")
 		g.Post("/stop-impersonating", users.StopImpersonate).Name("user.stop-impersonate")
 
-		// Roles
+		// Roles (view-only)
 		g.Get("/role", roles.Index).Name("role.index")
-		g.Get("/role/create", roles.Create).Name("role.create")
-		g.Post("/role", roles.Store).Name("role.store")
-		g.Get("/role/{role}/edit", roles.Edit).Name("role.edit")
-		g.Put("/role/{role}", roles.Update).Name("role.update")
-		g.Patch("/role/{role}", roles.Update)
-		g.Delete("/role/{role}", roles.Destroy).Name("role.destroy")
 
 		// Backup Destinations
 		g.Get("/destinations", destinations.Index).Name("destinations.index")

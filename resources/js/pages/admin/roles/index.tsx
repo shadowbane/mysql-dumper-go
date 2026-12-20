@@ -1,10 +1,11 @@
+import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/data-table-server-side';
 import { createDynamicColumns } from '@/components/ui/data-table/columns/column-factory';
 import { ColumnConfig } from '@/components/ui/data-table/columns/types';
 import { useFlashMessages } from '@/hooks/use-flash-messages';
 import { useTranslations } from '@/hooks/use-translations';
 import AppLayout from '@/layouts/app-layout';
-import { create as roleCreate, index as roleIndex } from '@/routes/role';
+import { index as roleIndex } from '@/routes/role';
 import { type BreadcrumbItem, SharedData } from '@/types';
 import { Permissions } from '@/types/page-permission';
 import { type PaginatedResponse } from '@/types/paginated-response';
@@ -13,7 +14,7 @@ import { Head } from '@inertiajs/react';
 
 interface Props extends SharedData {
     roles: PaginatedResponse<Role>;
-    permissions: Permissions;
+    permissions?: Permissions;
 }
 
 const columnConfigs: ColumnConfig[] = [
@@ -21,6 +22,31 @@ const columnConfigs: ColumnConfig[] = [
         type: 'text',
         name: 'name',
         label: 'Name',
+    },
+    {
+        type: 'custom',
+        name: 'slug',
+        label: 'Slug',
+        sortable: false,
+        transform: (value) => (
+            <Badge variant="outline" className="font-mono text-xs">
+                {String(value ?? '')}
+            </Badge>
+        ),
+    },
+    {
+        type: 'custom',
+        name: 'description',
+        label: 'Description',
+        sortable: false,
+        transform: (value) => {
+            const desc = value ? String(value) : '';
+            return desc ? (
+                <span className="text-sm text-muted-foreground">{desc}</span>
+            ) : (
+                <span className="text-sm text-muted-foreground">—</span>
+            );
+        },
     },
     {
         type: 'custom',
@@ -34,7 +60,7 @@ const columnConfigs: ColumnConfig[] = [
     },
 ];
 
-export default function RolesIndex({ roles, permissions }: Props) {
+export default function RolesIndex({ roles }: Props) {
     useFlashMessages();
     const { t } = useTranslations();
     const breadcrumbs: BreadcrumbItem[] = [
@@ -56,25 +82,6 @@ export default function RolesIndex({ roles, permissions }: Props) {
                     onlyProps={['roles']}
                     enableSearch={true}
                     searchPlaceholder={t('admin.search_roles')}
-                    actions={{
-                        create: permissions.create
-                            ? {
-                                  type: 'route',
-                                  label: t('admin.add_role'),
-                                  action: roleCreate.url(),
-                              }
-                            : undefined,
-                        edit: {
-                            enabled: permissions.update,
-                            baseUrl: roleIndex.url(),
-                        },
-                        delete: {
-                            enabled: permissions.delete,
-                            baseUrl: roleIndex.url(),
-                            name: 'role',
-                            value: 'name',
-                        },
-                    }}
                 />
             </div>
         </AppLayout>

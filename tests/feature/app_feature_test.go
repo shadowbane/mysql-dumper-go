@@ -277,14 +277,17 @@ func TestAdministrationPagesRenderWithExpectedProps(t *testing.T) {
 	adminClient.Get("/role").
 		AssertOK().
 		AssertInertia("admin/roles/index").
-		AssertProp("permissions.create", true).
+		AssertProp("permissions.read", true).
+		AssertProp("permissions.create", false).
+		AssertProp("permissions.update", false).
+		AssertProp("permissions.delete", false).
 		AssertPropCount("roles.data", 1)
 
-	adminClient.Get("/role/create").
-		AssertOK().
-		AssertInertia("admin/roles/create").
-		AssertProp("permissions.create", true).
-		AssertPropCount("allPermissions", 0)
+	adminClient.Get("/role/create").AssertNotFound()
+	adminClient.PostJSON("/role", map[string]any{"name": "Auditor"}).AssertStatus(405)
+	adminClient.Get("/role/1/edit").AssertNotFound()
+	adminClient.PutJSON("/role/1", map[string]any{"name": "Updated"}).AssertNotFound()
+	adminClient.Delete("/role/1").AssertNotFound()
 
 	adminClient.Get("/menu-item").
 		AssertOK().
@@ -390,7 +393,7 @@ func TestDeleteDataSourceWithBackupLogsShowsWarning(t *testing.T) {
 	}
 
 	adminClient := client.ActingAs(&admin)
-	adminClient.Delete("/data-sources/" + ds.ID).
+	adminClient.Delete("/data-sources/"+ds.ID).
 		AssertRedirect("/data-sources").
 		AssertInertia("data-sources/index").
 		AssertProp("flash.warning", "This data source cannot be deleted because it has existing backup logs. Deactivate it instead.").
