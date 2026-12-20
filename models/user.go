@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
-	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 )
@@ -26,9 +25,6 @@ type User struct {
 	Password               string                      `json:"-"`
 	RememberToken          *string                     `json:"-"`
 	Settings               *db.JSON[UserSettings]      `json:"settings"`
-	TwoFactorSecret        *crypt.Encrypted[string]    `json:"-"`
-	TwoFactorRecoveryCodes *crypt.Encrypted[[]string]  `json:"-"`
-	TwoFactorConfirmedAt   *time.Time                  `json:"two_factor_confirmed_at"`
 	CreatedAt              time.Time                   `json:"created_at"`
 	UpdatedAt              time.Time                   `json:"updated_at"`
 
@@ -53,10 +49,6 @@ func (u User) AuthRememberToken() string {
 		return ""
 	}
 	return *u.RememberToken
-}
-
-func (u User) HasTwoFactorEnabled() bool {
-	return u.TwoFactorSecret != nil && u.TwoFactorConfirmedAt != nil
 }
 
 func (u User) PreferredLang(fallback string) string {

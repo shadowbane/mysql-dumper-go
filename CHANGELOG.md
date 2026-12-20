@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-20
+
+### Changed
+
+- **Immutable Email Addresses:** Disabled email address changes on both Account Profile settings (`/account-settings/profile`) and Admin User Edit (`/user/{user}/edit`), enforced in both the UI and backend validation.
+
+### Removed
+
+- **Two-Factor Authentication (TOTP):** Removed 2FA routes, handlers, model fields, UI pages/components, and dependencies (`github.com/pquerna/otp`, `github.com/skip2/go-qrcode`) in favor of passwordless email codes and passkeys.
+
 ## [2.0.0] - 2026-12-20
 
 ### Added
@@ -48,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v2.0.0...HEAD
+[unreleased]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/yayasanvitka/mysql-dumper-go/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/yayasanvitka/mysql-dumper-go/releases/tag/v1.0.0

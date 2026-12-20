@@ -53,12 +53,19 @@ export function BackupUserForm({
         e.preventDefault();
         setErrors({});
         setSubmitting(true);
-        const payload = {
+        const payload: {
+            name: string;
+            email?: string;
+            roles: number[];
+            data_sources: string[];
+        } = {
             name,
-            email,
             roles: selectedRoles,
             data_sources: selectedSources,
         };
+        if (!isEdit) {
+            payload.email = email;
+        }
         const target = isEdit && user ? userUpdate(user.id).url : userStore.url();
         router[isEdit ? 'put' : 'post'](target, payload, {
             onError: (serverErrors) => setErrors(serverErrors as Record<string, string>),
@@ -86,8 +93,15 @@ export function BackupUserForm({
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            required
+                            disabled={isEdit}
+                            readOnly={isEdit}
+                            required={!isEdit}
                         />
+                        {isEdit && (
+                            <p className="text-xs text-muted-foreground">
+                                Email address cannot be changed after user creation.
+                            </p>
+                        )}
                         <InputError message={errors.email} />
                     </div>
                     <p className="text-xs text-muted-foreground">

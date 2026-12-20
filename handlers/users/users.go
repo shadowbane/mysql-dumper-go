@@ -42,7 +42,6 @@ func (f *StoreForm) Rules() validation.Rules {
 
 type UpdateForm struct {
 	Name        string   `json:"name"`
-	Email       string   `json:"email"`
 	Password    string   `json:"password"`
 	Roles       []int64  `json:"roles"`
 	DataSources []string `json:"data_sources"`
@@ -51,7 +50,6 @@ type UpdateForm struct {
 func (f *UpdateForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
-		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255)),
 		rule.Field(&f.Roles, rule.Required, rule.Min(1)),
 	)
 }
@@ -242,7 +240,6 @@ func Update(r *web.Request) *web.Response {
 
 	now := time.Now().UTC()
 	u.Name = strings.TrimSpace(form.Name)
-	u.Email = strings.TrimSpace(strings.ToLower(form.Email))
 	if form.Password != "" {
 		if len(form.Password) < 8 {
 			return web.Back().WithError("password", "Password must be at least 8 characters.")

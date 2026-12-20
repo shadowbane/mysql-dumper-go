@@ -28,7 +28,7 @@ export default function Profile() {
                 <div className="space-y-6">
                     <HeadingSmall
                         title="Profile information"
-                        description="Update your name and email address"
+                        description="Update your profile name"
                     />
 
                     <Form
@@ -63,16 +63,15 @@ export default function Profile() {
                                         id="email"
                                         type="email"
                                         className="mt-1 block w-full"
-                                        defaultValue={auth.user.email}
-                                        name="email"
-                                        required
+                                        value={auth.user.email}
+                                        disabled
+                                        readOnly
                                         autoComplete="username"
                                         placeholder="Email address"
                                     />
-                                    <InputError
-                                        className="mt-2"
-                                        message={errors.email}
-                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Email address cannot be changed.
+                                    </p>
                                 </div>
 
                                 <div className="flex items-center gap-4">

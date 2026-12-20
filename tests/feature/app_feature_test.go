@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 
 	"go.laravel.com/crypt"
@@ -91,7 +90,7 @@ func TestPHPLaravelCryptAndBcryptCompatibility(t *testing.T) {
 	}
 }
 
-func TestTwoFactorLoginAndImpersonation(t *testing.T) {
+func TestImpersonationAndRemovedTwoFactorRoutes(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 	adminRole := seedRole(t, ctx, "Administrator", "administrator")
@@ -100,25 +99,60 @@ func TestTwoFactorLoginAndImpersonation(t *testing.T) {
 	admin := seedUserWithRole(t, ctx, "admin@example.com", "password123", adminRole)
 	member := seedUserWithRole(t, ctx, "member@example.com", "password123", memberRole)
 
-	// Enable and confirm 2FA for admin.
 	adminClient := client.ActingAs(&admin)
-	adminClient.From("/account-settings/two-factor").PostJSON("/user/two-factor-authentication", map[string]any{}).AssertRedirectBack()
-
-	reloaded, err := model.Find[models.User](ctx, admin.ID)
-	if err != nil || reloaded.TwoFactorSecret == nil {
-		t.Fatalf("expected 2FA secret to be stored encrypted")
-	}
-	code, err := totp.GenerateCode(reloaded.TwoFactorSecret.Value, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminClient.From("/account-settings/two-factor").PostJSON("/user/confirmed-two-factor-authentication", map[string]any{"code": code}).AssertRedirectBack()
+	adminClient.Get("/account-settings/two-factor").AssertNotFound()
+	client.Get("/two-factor-challenge").AssertNotFound()
 
 	// Impersonate member, then stop impersonating back to admin.
 	adminClient.Post("/user/"+strconv.FormatInt(member.ID, 10)+"/impersonate", nil).AssertRedirect("/dashboard")
 	adminClient.Get("/dashboard").AssertOK()
 	adminClient.Post("/stop-impersonating", nil).AssertRedirect("/user")
 	adminClient.Get("/user").AssertOK()
+}
+
+func TestEmailCannotBeChangedOnProfileOrUserEdit(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	adminRole := seedRole(t, ctx, "Administrator", "administrator")
+	memberRole := seedRole(t, ctx, "Member", "member")
+
+	admin := seedUserWithRole(t, ctx, "admin-email@example.com", "password123", adminRole)
+	member := seedUserWithRole(t, ctx, "member-email@example.com", "password123", memberRole)
+
+	adminClient := client.ActingAs(&admin)
+	adminClient.From("/account-settings/profile").PatchJSON("/account-settings/profile", map[string]any{
+		"name":  "Updated Admin",
+		"email": "new-email@example.com",
+	}).AssertRedirectBack()
+
+	reloadedAdmin, err := model.Find[models.User](ctx, admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloadedAdmin.Name != "Updated Admin" {
+		t.Fatalf("expected admin name updated, got %q", reloadedAdmin.Name)
+	}
+	if reloadedAdmin.Email != "admin-email@example.com" {
+		t.Fatalf("expected admin email unchanged, got %q", reloadedAdmin.Email)
+	}
+
+	adminClient.PutJSON("/user/"+strconv.FormatInt(member.ID, 10), map[string]any{
+		"name":         "Updated Member",
+		"email":        "hacked@example.com",
+		"roles":        []int64{memberRole.ID},
+		"data_sources": []string{},
+	}).AssertRedirect("/user")
+
+	reloadedMember, err := model.Find[models.User](ctx, member.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloadedMember.Name != "Updated Member" {
+		t.Fatalf("expected member name updated, got %q", reloadedMember.Name)
+	}
+	if reloadedMember.Email != "member-email@example.com" {
+		t.Fatalf("expected member email unchanged, got %q", reloadedMember.Email)
+	}
 }
 
 func TestMemberBackupLogLockPolicyAndMenuReorder(t *testing.T) {

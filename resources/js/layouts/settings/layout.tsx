@@ -4,7 +4,6 @@ import { Separator } from '@/components/ui/separator';
 import { cn, isSameUrl, resolveUrl } from '@/lib/utils';
 import { index as passkeysIndex } from '@/routes/passkeys';
 import { edit } from '@/routes/profile';
-import { show } from '@/routes/two-factor';
 import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/react';
 import { type PropsWithChildren } from 'react';
@@ -18,11 +17,6 @@ const sidebarNavItems: NavItem[] = [
     {
         title: 'Passkeys',
         href: passkeysIndex(),
-        icon: null,
-    },
-    {
-        title: 'Two-Factor Auth',
-        href: show(),
         icon: null,
     },
 ];

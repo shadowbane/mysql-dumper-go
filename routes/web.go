@@ -39,8 +39,6 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Post("/login/verify-token", authhandler.VerifyToken).Name("login.verify")
 		g.Post("/login/passkey/options", authhandler.PasskeyLoginOptions).Name("login.passkey.options")
 		g.Post("/login/passkey/verify", authhandler.PasskeyLoginVerify).Name("login.passkey.verify")
-		g.Get("/two-factor-challenge", authhandler.ShowTwoFactorChallenge).Name("two-factor.login")
-		g.Post("/two-factor-challenge", authhandler.VerifyTwoFactor)
 	})
 
 	route.Middleware(auth.Authenticate{}).Group(func(g *routing.Router) {
@@ -69,15 +67,6 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Patch("/account-settings/passkeys/{passkey}", settings.RenamePasskey).Name("passkeys.update")
 		g.Put("/account-settings/passkeys/{passkey}", settings.RenamePasskey)
 		g.Delete("/account-settings/passkeys/{passkey}", settings.DestroyPasskey).Name("passkeys.destroy")
-
-		g.Get("/account-settings/two-factor", settings.ShowTwoFactor).Name("two-factor.show")
-		g.Post("/user/two-factor-authentication", settings.EnableTwoFactor).Name("two-factor.enable")
-		g.Post("/user/confirmed-two-factor-authentication", settings.ConfirmTwoFactor).Name("two-factor.confirm")
-		g.Delete("/user/two-factor-authentication", settings.DisableTwoFactor).Name("two-factor.disable")
-		g.Get("/user/two-factor-qr-code", settings.TwoFactorQRCode).Name("two-factor.qr-code")
-		g.Get("/user/two-factor-secret-key", settings.TwoFactorSecretKey).Name("two-factor.secret-key")
-		g.Get("/user/two-factor-recovery-codes", settings.RecoveryCodes).Name("two-factor.recovery-codes")
-		g.Post("/user/two-factor-recovery-codes", settings.RegenerateRecoveryCodes).Name("two-factor.regenerate-recovery-codes")
 
 		// Data Sources
 		g.Get("/data-sources", datasources.Index).Name("data-sources.index")
