@@ -7,4 +7,5 @@ var All = []laravel.Command{
 	&DispatchScheduled{},
 	&CleanupBackups{},
 	&ReconcileBackups{},
+	&SecretsKeygen{},
 }

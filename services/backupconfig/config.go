@@ -18,13 +18,16 @@ type DestinationConfig struct {
 }
 
 type SFTPConfig struct {
-	Host       string
-	Port       int
-	Username   string
-	Password   string
-	PrivateKey string
-	Root       string
-	Timeout    time.Duration
+	Host          string
+	Port          int
+	Username      string
+	Password      string
+	PrivateKey    string // File path (legacy .env)
+	PrivateKeyPEM string // Raw PEM content (decrypted from DB)
+	Passphrase    string // Optional private key passphrase
+	KeyOnly       bool   // Disallow password authentication (enforced for DB destinations)
+	Root          string
+	Timeout       time.Duration
 }
 
 type CompressionConfig struct {
@@ -61,6 +64,7 @@ type Config struct {
 	CleanupStrategy CleanupStrategy
 	LayoutStyle     string
 	DefaultLocale   string
+	SecretsKeyPath  string
 }
 
 func Load(env *config.Env, basePath string) Config {
@@ -167,8 +171,9 @@ func Load(env *config.Env, basePath string) Config {
 			KeepMonthlyMths: intEnv(env, "BACKUP_CLEANUP_KEEP_MONTHLY_MONTHS", 4),
 			KeepYearlyYears: intEnv(env, "BACKUP_CLEANUP_KEEP_YEARLY_YEARS", 2),
 		},
-		LayoutStyle:   layout,
-		DefaultLocale: locale,
+		LayoutStyle:    layout,
+		DefaultLocale:  locale,
+		SecretsKeyPath: strings.TrimSpace(env.String("SECRETS_KEY_PATH", "")),
 	}
 }
 

@@ -38,25 +38,41 @@ func (s *SftpDestination) dial() (*ssh.Client, *sftp.Client, error) {
 
 	var authMethods []ssh.AuthMethod
 	var keyErr error
-	if s.cfg.PrivateKey != "" {
+
+	parseKey := func(raw []byte, label string) {
+		var signer ssh.Signer
+		var err error
+		if s.cfg.Passphrase != "" {
+			signer, err = ssh.ParsePrivateKeyWithPassphrase(raw, []byte(s.cfg.Passphrase))
+		} else {
+			signer, err = ssh.ParsePrivateKey(raw)
+		}
+		if err != nil {
+			keyErr = fmt.Errorf("parse private key (%s): %w", label, err)
+			return
+		}
+		authMethods = append(authMethods, ssh.PublicKeys(signer))
+	}
+
+	if strings.TrimSpace(s.cfg.PrivateKeyPEM) != "" {
+		parseKey([]byte(s.cfg.PrivateKeyPEM), "inline encrypted key")
+	} else if s.cfg.PrivateKey != "" {
 		keyBytes, err := os.ReadFile(s.cfg.PrivateKey)
 		if err != nil {
 			keyErr = fmt.Errorf("read private key %q: %w", s.cfg.PrivateKey, err)
 		} else {
-			signer, parseErr := ssh.ParsePrivateKey(keyBytes)
-			if parseErr != nil {
-				keyErr = fmt.Errorf("parse private key %q: %w", s.cfg.PrivateKey, parseErr)
-			} else {
-				authMethods = append(authMethods, ssh.PublicKeys(signer))
-			}
+			parseKey(keyBytes, s.cfg.PrivateKey)
 		}
 	}
-	if s.cfg.Password != "" {
+	if !s.cfg.KeyOnly && s.cfg.Password != "" {
 		authMethods = append(authMethods, ssh.Password(s.cfg.Password))
 	}
 	if len(authMethods) == 0 {
 		if keyErr != nil {
 			return nil, nil, fmt.Errorf("sftp destination %q private key error: %w", s.disk, keyErr)
+		}
+		if s.cfg.KeyOnly {
+			return nil, nil, fmt.Errorf("sftp destination %q requires an SSH private key", s.disk)
 		}
 		return nil, nil, fmt.Errorf("sftp destination %q has no password or readable private key configured", s.disk)
 	}
@@ -79,6 +95,23 @@ func (s *SftpDestination) dial() (*ssh.Client, *sftp.Client, error) {
 		return nil, nil, fmt.Errorf("sftp client init: %w", err)
 	}
 	return sshClient, sftpClient, nil
+}
+
+func (s *SftpDestination) TestConnection(_ context.Context) error {
+	sshClient, client, err := s.dial()
+	if err != nil {
+		return err
+	}
+	defer sshClient.Close()
+	defer client.Close()
+
+	root := strings.TrimSpace(s.cfg.Root)
+	if root != "" {
+		if _, err := client.Stat(root); err != nil {
+			return fmt.Errorf("sftp root %q not accessible: %w", root, err)
+		}
+	}
+	return nil
 }
 
 func (s *SftpDestination) fullRemotePath(rel string) string {

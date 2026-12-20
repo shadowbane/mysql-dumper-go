@@ -317,7 +317,7 @@ func DownloadFile(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	dest, err := services.From(r).Destinations.FromFile(&file)
+	dest, err := services.From(r).ResolveDestinations(r).FromFile(&file)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -346,7 +346,7 @@ func DeleteFile(r *web.Request) *web.Response {
 		return web.Redirect("/backup-logs/"+logRec.ID).With("error", "File is already deleted.")
 	}
 
-	dest, err := services.From(r).Destinations.FromFile(&file)
+	dest, err := services.From(r).ResolveDestinations(r).FromFile(&file)
 	if err != nil {
 		return web.Redirect("/backup-logs/"+logRec.ID).With("error", err.Error())
 	}

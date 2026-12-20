@@ -3,9 +3,11 @@ package destinations
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/inertia"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
@@ -14,12 +16,52 @@ import (
 )
 
 type S3Destination struct {
-	disk string
-	path string
+	disk    string
+	path    string
+	s3Cfg   *config.S3Disk
+	baseDir string
 }
 
 func NewS3(disk, basePath string) *S3Destination {
 	return &S3Destination{disk: disk, path: basePath}
+}
+
+// NewS3WithConfig constructs an S3Destination backed by dynamic runtime credentials
+// (from the backup_destinations table) instead of the boot-time .env disk.
+func NewS3WithConfig(disk, basePath string, s3Cfg config.S3Disk, baseDir string) *S3Destination {
+	cfgCopy := s3Cfg
+	return &S3Destination{
+		disk:    disk,
+		path:    basePath,
+		s3Cfg:   &cfgCopy,
+		baseDir: baseDir,
+	}
+}
+
+func (s *S3Destination) resolveDisk(ctx context.Context) (*storage.Disk, error) {
+	if s.s3Cfg != nil {
+		return storage.New(config.Filesystems{
+			Default: s.disk,
+			Disks: map[string]config.Disk{
+				s.disk: *s.s3Cfg,
+			},
+		}, s.baseDir, slog.Default())
+	}
+	return storage.From(ctx).Disk(s.disk), nil
+}
+
+func (s *S3Destination) TestConnection(ctx context.Context) error {
+	disk, err := s.resolveDisk(ctx)
+	if err != nil {
+		return err
+	}
+	// Read-only probe: checking existence of a nonexistent probe key verifies
+	// credentials, bucket reachability, and region signing without mutating S3.
+	probe := joinRemotePath(s.path, ".mysql-dumper-connection-probe")
+	if _, err := disk.Exists(ctx, probe); err != nil {
+		return fmt.Errorf("s3 connection check failed: %w", err)
+	}
+	return nil
 }
 
 func (s *S3Destination) ID() string   { return "s3_" + s.disk }
@@ -27,7 +69,10 @@ func (s *S3Destination) Disk() string { return s.disk }
 
 func (s *S3Destination) Store(ctx context.Context, backupLogID, tempFilePath, filename string) (string, error) {
 	finalPath := joinRemotePath(s.path, filename)
-	disk := storage.From(ctx).Disk(s.disk)
+	disk, err := s.resolveDisk(ctx)
+	if err != nil {
+		return "", fmt.Errorf("%s destination failed: %w", s.disk, err)
+	}
 
 	hash, expectedSize, err := computeFileMD5(tempFilePath)
 	if err != nil {
@@ -63,7 +108,10 @@ func (s *S3Destination) Store(ctx context.Context, backupLogID, tempFilePath, fi
 }
 
 func (s *S3Destination) DeleteFile(ctx context.Context, file *models.File) error {
-	disk := storage.From(ctx).Disk(s.disk)
+	disk, err := s.resolveDisk(ctx)
+	if err != nil {
+		return err
+	}
 	exists, err := disk.Exists(ctx, file.Path)
 	if err != nil {
 		return err
@@ -77,7 +125,10 @@ func (s *S3Destination) DeleteFile(ctx context.Context, file *models.File) error
 }
 
 func (s *S3Destination) Download(ctx context.Context, file *models.File) *web.Response {
-	disk := storage.From(ctx).Disk(s.disk)
+	disk, err := s.resolveDisk(ctx)
+	if err != nil {
+		return web.Fail(err)
+	}
 	url, err := disk.TemporaryURL(ctx, file.Path, 30*time.Minute,
 		storage.DownloadAs(file.Filename),
 		storage.ContentType("application/zip"),

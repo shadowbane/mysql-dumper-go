@@ -37,7 +37,6 @@ import { type BreadcrumbItem, type MenuItemData, type NavItem, type SharedData }
 import { Link, usePage } from '@inertiajs/react';
 import { ChevronDown, ChevronRight, LayoutGrid, Menu } from 'lucide-react';
 import { useState } from 'react';
-import AppLogo from './app-logo';
 import AppLogoIcon from './app-logo-icon';
 
 const mainNavItems: NavItem[] = [
@@ -239,9 +238,11 @@ export function AppHeader({ breadcrumbs = [] }: AppHeaderProps) {
                     <Link
                         href={dashboard()}
                         prefetch
-                        className="flex items-center space-x-2"
+                        aria-label={page.props.name}
+                        title={page.props.name}
+                        className="flex shrink-0 items-center"
                     >
-                        <AppLogo />
+                        <AppLogoIcon className="size-8 shrink-0 rounded-lg shadow-xs" />
                     </Link>
 
                     {/* Desktop Navigation */}

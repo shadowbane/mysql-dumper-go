@@ -213,3 +213,43 @@ func createMenuItemsTables(ctx context.Context) error {
 
 	return nil
 }
+
+func createSettingsAndDestinationsTables(ctx context.Context) error {
+	if exists, err := schema.HasTable(ctx, "settings"); err != nil {
+		return err
+	} else if !exists {
+		if err := schema.Create(ctx, "settings", func(table *schema.Blueprint) {
+			table.ID()
+			table.String("key").Unique()
+			table.String("name")
+			table.String("description").Nullable()
+			table.Text("value").Nullable()
+			table.Text("field")
+			table.Boolean("is_active").Default(true)
+			table.Boolean("is_open").Default(false)
+			table.Timestamps()
+		}); err != nil {
+			return err
+		}
+	}
+
+	if exists, err := schema.HasTable(ctx, "backup_destinations"); err != nil {
+		return err
+	} else if !exists {
+		if err := schema.Create(ctx, "backup_destinations", func(table *schema.Blueprint) {
+			table.String("id").Length(26).Primary()
+			table.String("name")
+			table.String("driver").Length(20)
+			table.String("disk").Length(100).Unique()
+			table.String("path").Default("database-backups")
+			table.Boolean("is_active").Default(true)
+			table.JSON("config").Nullable()
+			table.LongText("encrypted_secrets").Nullable()
+			table.Timestamps()
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

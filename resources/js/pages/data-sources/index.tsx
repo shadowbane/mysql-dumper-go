@@ -1,63 +1,38 @@
 import { BackupStatusBadge } from '@/components/backup-status-badge';
-import Heading from '@/components/heading';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
+import { DataTable } from '@/components/ui/data-table-server-side';
+import { createDynamicColumns } from '@/components/ui/data-table/columns/column-factory';
+import { type ColumnConfig } from '@/components/ui/data-table/columns/types';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import {
     backup as backupDataSource,
     create as dataSourceCreate,
-    destroy as dataSourceDestroy,
-    edit as dataSourceEdit,
     index as dataSourcesIndex,
     testConnection,
 } from '@/routes/data-sources';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { type DataSource } from '@/types/backup';
 import { type PaginatedResponse } from '@/types/paginated-response';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import { Loader2, Pencil, Play, PlugZap, Plus, Search, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Database, Play, PlugZap } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Data Sources', href: dataSourcesIndex().url },
+    { title: 'Data Sources', href: dataSourcesIndex.url() },
 ];
 
 interface IndexProps {
     dataSources: PaginatedResponse<DataSource>;
-    filters?: Record<string, string>;
 }
 
-export default function DataSourcesIndex({ dataSources, filters = {} }: IndexProps) {
+export default function DataSourcesIndex({ dataSources }: IndexProps) {
     const { auth } = usePage<SharedData>().props;
     const isAdmin = Boolean(auth.user?.is_administrator);
-    const [search, setSearch] = useState(filters.search ?? '');
     const [busyId, setBusyId] = useState<string | null>(null);
 
-    const applyFilter = (patch: Record<string, string>) => {
-        router.get(
-            dataSourcesIndex.url(),
-            { ...filters, search, ...patch, page: 1 },
-            { preserveState: true, replace: true },
-        );
-    };
-
-    const handleBackup = async (ds: DataSource) => {
+    const handleBackup = useCallback(async (ds: DataSource) => {
         setBusyId(`backup-${ds.id}`);
         try {
             const res = await axios.post(backupDataSource(ds.id).url);
@@ -72,9 +47,9 @@ export default function DataSourcesIndex({ dataSources, filters = {} }: IndexPro
         } finally {
             setBusyId(null);
         }
-    };
+    }, []);
 
-    const handleTest = async (ds: DataSource) => {
+    const handleTest = useCallback(async (ds: DataSource) => {
         setBusyId(`test-${ds.id}`);
         try {
             const res = await axios.post(testConnection(ds.id).url);
@@ -88,190 +63,155 @@ export default function DataSourcesIndex({ dataSources, filters = {} }: IndexPro
         } finally {
             setBusyId(null);
         }
-    };
+    }, []);
+
+    const columns = useMemo(() => {
+        const configs: ColumnConfig[] = [
+            {
+                type: 'custom',
+                name: 'name',
+                label: 'Name',
+                sortable: true,
+                transform: (_value, row: DataSource) => (
+                    <div>
+                        <div className="font-medium">{row.name}</div>
+                        <div className="font-mono text-xs text-muted-foreground">
+                            {row.host}:{row.port}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                type: 'text',
+                name: 'database',
+                label: 'Database',
+                sortable: true,
+                className: 'font-mono text-xs',
+            },
+            {
+                type: 'custom',
+                name: 'is_active',
+                label: 'Status',
+                sortable: true,
+                transform: (_value, row: DataSource) => (
+                    <Badge variant={row.is_active ? 'default' : 'secondary'}>
+                        {row.is_active ? 'Active' : 'Inactive'}
+                    </Badge>
+                ),
+            },
+            {
+                type: 'custom',
+                name: 'latest_backup_log',
+                label: 'Last Backup',
+                sortable: false,
+                transform: (_value, row: DataSource) =>
+                    row.latest_backup_log ? (
+                        <div className="flex flex-col gap-0.5">
+                            <BackupStatusBadge status={row.latest_backup_log.status} />
+                            {row.latest_backup_log.human_size && (
+                                <span className="text-xs text-muted-foreground">
+                                    {row.latest_backup_log.human_size}
+                                </span>
+                            )}
+                        </div>
+                    ) : (
+                        <span className="text-xs text-muted-foreground">Never</span>
+                    ),
+            },
+            {
+                type: 'text',
+                name: 'username',
+                label: 'Username',
+                sortable: false,
+                hideOnMobile: true,
+                className: 'font-mono text-xs text-muted-foreground',
+            },
+        ];
+        return createDynamicColumns<DataSource>(configs);
+    }, []);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Data Sources" />
 
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <Heading
-                        title="Data Sources"
-                        description="Manage external MySQL database connections and trigger backups"
-                    />
-                    {isAdmin && (
-                        <Button asChild>
-                            <Link href={dataSourceCreate().url}>
-                                <Plus className="mr-2 h-4 w-4" />
-                                Add Data Source
-                            </Link>
-                        </Button>
-                    )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="relative flex-1 min-w-[220px] max-w-sm">
-                        <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                        <Input
-                            placeholder="Search name, host, database..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && applyFilter({ search })}
-                            className="pl-9"
-                        />
-                    </div>
-                    <Select
-                        value={filters.backup_status || 'all'}
-                        onValueChange={(v) => applyFilter({ backup_status: v === 'all' ? '' : v })}
-                    >
-                        <SelectTrigger className="w-[180px]">
-                            <SelectValue placeholder="Backup health" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All Health</SelectItem>
-                            <SelectItem value="healthy">Healthy (&lt;24h)</SelectItem>
-                            <SelectItem value="stale">Stale (&gt;24h)</SelectItem>
-                            <SelectItem value="failed">Failed</SelectItem>
-                            <SelectItem value="none">No backups</SelectItem>
-                        </SelectContent>
-                    </Select>
-                    <Button variant="outline" onClick={() => applyFilter({ search })}>
-                        Filter
-                    </Button>
-                </div>
-
-                <div className="rounded-md border bg-card">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Name</TableHead>
-                                <TableHead>Host</TableHead>
-                                <TableHead>Database</TableHead>
-                                <TableHead>State</TableHead>
-                                <TableHead>Last Backup</TableHead>
-                                <TableHead className="text-right">Actions</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {dataSources.data.length === 0 ? (
-                                <TableRow>
-                                    <TableCell colSpan={6} className="text-center text-muted-foreground">
-                                        No data sources found.
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                dataSources.data.map((ds) => (
-                                    <TableRow key={ds.id}>
-                                        <TableCell className="font-medium">{ds.name}</TableCell>
-                                        <TableCell className="font-mono text-xs">
-                                            {ds.host}:{ds.port}
-                                        </TableCell>
-                                        <TableCell className="font-mono text-xs">{ds.database}</TableCell>
-                                        <TableCell>
-                                            <Badge variant={ds.is_active ? 'default' : 'secondary'}>
-                                                {ds.is_active ? 'Active' : 'Disabled'}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell>
-                                            <BackupStatusBadge status={ds.latest_backup_log?.status} />
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            <div className="flex items-center justify-end gap-1">
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    disabled={busyId === `test-${ds.id}`}
-                                                    onClick={() => handleTest(ds)}
-                                                    title="Test connection"
-                                                >
-                                                    {busyId === `test-${ds.id}` ? (
-                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                    ) : (
-                                                        <PlugZap className="h-3.5 w-3.5" />
-                                                    )}
-                                                </Button>
-                                                <Button
-                                                    size="sm"
-                                                    variant="secondary"
-                                                    disabled={busyId === `backup-${ds.id}`}
-                                                    onClick={() => handleBackup(ds)}
-                                                    title="Backup now"
-                                                >
-                                                    {busyId === `backup-${ds.id}` ? (
-                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                    ) : (
-                                                        <Play className="h-3.5 w-3.5" />
-                                                    )}
-                                                </Button>
-                                                {isAdmin && (
-                                                    <>
-                                                        <Button size="sm" variant="ghost" asChild>
-                                                            <Link href={dataSourceEdit(ds.id).url}>
-                                                                <Pencil className="h-3.5 w-3.5" />
-                                                            </Link>
-                                                        </Button>
-                                                        <AlertDialog>
-                                                            <AlertDialogTrigger asChild>
-                                                                <Button size="sm" variant="ghost" className="text-destructive">
-                                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                                </Button>
-                                                            </AlertDialogTrigger>
-                                                            <AlertDialogContent>
-                                                                <AlertDialogHeader>
-                                                                    <AlertDialogTitle>Delete {ds.name}?</AlertDialogTitle>
-                                                                    <AlertDialogDescription>
-                                                                        This will remove the data source configuration. Existing backup logs are protected by foreign key constraints.
-                                                                    </AlertDialogDescription>
-                                                                </AlertDialogHeader>
-                                                                <AlertDialogFooter>
-                                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                                    <AlertDialogAction
-                                                                        onClick={() =>
-                                                                            router.delete(dataSourceDestroy(ds.id).url)
-                                                                        }
-                                                                    >
-                                                                        Delete
-                                                                    </AlertDialogAction>
-                                                                </AlertDialogFooter>
-                                                            </AlertDialogContent>
-                                                        </AlertDialog>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
-                </div>
-
-                {dataSources.last_page > 1 && (
-                    <div className="flex items-center justify-between text-sm text-muted-foreground">
-                        <span>
-                            Page {dataSources.current_page} of {dataSources.last_page} ({dataSources.total} total)
-                        </span>
-                        <div className="flex gap-2">
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={!dataSources.prev_page_url}
-                                onClick={() => dataSources.prev_page_url && router.get(dataSources.prev_page_url)}
-                            >
-                                Previous
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={!dataSources.next_page_url}
-                                onClick={() => dataSources.next_page_url && router.get(dataSources.next_page_url)}
-                            >
-                                Next
-                            </Button>
-                        </div>
-                    </div>
-                )}
+            <div className="flex flex-1 flex-col gap-4 rounded-xl p-4">
+                <DataTable<DataSource, unknown>
+                    pageTitle="Data Sources"
+                    pageSubtitle="Manage external MySQL database connections and trigger backups"
+                    columns={columns}
+                    data={dataSources}
+                    onlyProps={['dataSources']}
+                    enableSearch={true}
+                    searchPlaceholder="Search name, host, database..."
+                    filters={[
+                        {
+                            type: 'select',
+                            identifier: 'is_active',
+                            label: 'Status',
+                            options: [
+                                { label: 'Active', value: '1' },
+                                { label: 'Inactive', value: '0' },
+                            ],
+                        },
+                        {
+                            type: 'select',
+                            identifier: 'backup_status',
+                            label: 'Last Backup',
+                            options: [
+                                { label: 'Completed', value: 'Completed' },
+                                { label: 'Running', value: 'Running' },
+                                { label: 'Partially Failed', value: 'Partially Failed' },
+                                { label: 'Failed', value: 'Failed' },
+                            ],
+                        },
+                    ]}
+                    emptyState={{
+                        icon: Database,
+                        title: 'No data sources yet',
+                        description: 'Register a MySQL database connection to start running backups.',
+                    }}
+                    actions={{
+                        create: isAdmin
+                            ? {
+                                  type: 'route',
+                                  label: 'Add Data Source',
+                                  action: dataSourceCreate.url(),
+                              }
+                            : undefined,
+                        edit: {
+                            enabled: isAdmin,
+                            baseUrl: dataSourcesIndex.url(),
+                        },
+                        delete: {
+                            enabled: isAdmin,
+                            baseUrl: dataSourcesIndex.url(),
+                            name: 'data source',
+                            value: 'name',
+                        },
+                        additionalActions: [
+                            {
+                                type: 'command',
+                                label: 'Run Backup',
+                                icon: <Play className="h-4 w-4" />,
+                                placement: 'inline',
+                                order: 'beginning',
+                                disabled: (row) => !row.is_active || busyId === `backup-${row.id}`,
+                                disabledTooltip: (row) =>
+                                    !row.is_active ? 'Inactive data sources cannot run backups' : undefined,
+                                action: (row) => void handleBackup(row),
+                            },
+                            {
+                                type: 'command',
+                                label: 'Test Connection',
+                                icon: <PlugZap className="h-4 w-4" />,
+                                placement: 'inline',
+                                order: 'beginning',
+                                disabled: (row) => busyId === `test-${row.id}`,
+                                action: (row) => void handleTest(row),
+                            },
+                        ],
+                    }}
+                />
             </div>
         </AppLayout>
     );

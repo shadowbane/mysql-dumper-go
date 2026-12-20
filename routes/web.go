@@ -8,10 +8,12 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/adminsettings"
 	authhandler "app/handlers/auth"
 	"app/handlers/backuplogs"
 	"app/handlers/dashboard"
 	"app/handlers/datasources"
+	"app/handlers/destinations"
 	"app/handlers/menuitems"
 	"app/handlers/roles"
 	"app/handlers/schedules"
@@ -111,6 +113,24 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Put("/role/{role}", roles.Update).Name("role.update")
 		g.Patch("/role/{role}", roles.Update)
 		g.Delete("/role/{role}", roles.Destroy).Name("role.destroy")
+
+		// Backup Destinations
+		g.Get("/destinations", destinations.Index).Name("destinations.index")
+		g.Get("/destinations/create", destinations.Create).Name("destinations.create")
+		g.Post("/destinations", destinations.Store).Name("destinations.store")
+		g.Post("/destinations/test", destinations.TestConnectionData).Name("destinations.test-data")
+		g.Get("/destinations/{destination}/edit", destinations.Edit).Name("destinations.edit")
+		g.Put("/destinations/{destination}", destinations.Update).Name("destinations.update")
+		g.Patch("/destinations/{destination}", destinations.Update)
+		g.Delete("/destinations/{destination}", destinations.Destroy).Name("destinations.destroy")
+		g.Post("/destinations/{destination}/toggle", destinations.ToggleActive).Name("destinations.toggle")
+		g.Post("/destinations/{destination}/test", destinations.TestConnection).Name("destinations.test")
+
+		// System Settings
+		g.Get("/settings", adminsettings.Index).Name("settings.index")
+		g.Get("/settings/{setting}/edit", adminsettings.Edit).Name("settings.edit")
+		g.Put("/settings/{setting}", adminsettings.Update).Name("settings.update")
+		g.Patch("/settings/{setting}", adminsettings.Update)
 
 		// Menu Items & Reorder
 		g.Get("/menu-item/reorder", menuitems.Reorder).Name("menu-item.reorder")

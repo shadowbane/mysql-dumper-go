@@ -35,4 +35,23 @@ export interface ToggleFilterProps extends BaseFilterProps {
     initialValue?: boolean;
 }
 
-export type FilterProps = DateRangeFilterProps | SelectFilterProps | ToggleFilterProps;
+export interface ComboboxFilterProps extends BaseFilterProps {
+    type: 'combobox';
+    options: { label: string; value: string | number }[];
+    multiple?: boolean;
+    initialValue?: string | string[];
+}
+
+export interface NumberRangeFilterProps extends BaseFilterProps {
+    type: 'number_range';
+    options?: {
+        prefix?: string;
+        suffix?: string;
+        step?: number;
+        min?: number;
+        max?: number;
+    };
+    initialValue?: [number | undefined, number | undefined];
+}
+
+export type FilterProps = DateRangeFilterProps | SelectFilterProps | ToggleFilterProps | ComboboxFilterProps | NumberRangeFilterProps;

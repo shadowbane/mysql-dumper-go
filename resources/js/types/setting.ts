@@ -6,8 +6,10 @@ export interface Setting extends BaseModel {
     description: string | null;
     value: string | null;
     field: string;
-    active: boolean;
+    is_active: boolean;
+    active?: boolean;
     is_open: boolean;
+    has_secret?: boolean;
 }
 
 export interface FieldDefinition {

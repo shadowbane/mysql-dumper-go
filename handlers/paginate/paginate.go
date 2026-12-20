@@ -26,11 +26,16 @@ type Response[T any] struct {
 }
 
 func Params(r *web.Request, defaultPerPage int) (page, perPage, offset int) {
-	page = parseInt(r.URL.Query().Get("page"), 1)
+	q := r.URL.Query()
+	page = parseInt(q.Get("page"), 1)
 	if page < 1 {
 		page = 1
 	}
-	perPage = parseInt(r.URL.Query().Get("per_page"), defaultPerPage)
+	rawPerPage := q.Get("perPage")
+	if rawPerPage == "" {
+		rawPerPage = q.Get("per_page")
+	}
+	perPage = parseInt(rawPerPage, defaultPerPage)
 	if perPage < 1 {
 		perPage = defaultPerPage
 	}

@@ -135,7 +135,7 @@ type deliveryPolicy struct {
 }
 
 func (b RunBackup) loadDeliveryPolicy(ctx context.Context) (deliveryPolicy, error) {
-	dc := services.From(ctx).BackupConfig.Delivery
+	dc := services.From(ctx).ResolveConfig(ctx).Delivery
 	maxAttempts := dc.MaxAttempts
 	if maxAttempts < 1 {
 		maxAttempts = 1
@@ -190,6 +190,7 @@ func (b RunBackup) dumpDatabase(runID string) func(ctx context.Context) (DumpOut
 		}
 
 		svc := services.From(ctx)
+		bcfg := svc.ResolveConfig(ctx)
 		dumpFn := svc.DumpFunc
 		if dumpFn == nil {
 			dumpFn = dumper.Backup
@@ -203,8 +204,8 @@ func (b RunBackup) dumpDatabase(runID string) func(ctx context.Context) (DumpOut
 			SkippedTables: ds.SkippedTablesSlice(),
 			StructureOnly: ds.StructureOnlySlice(),
 		}, dumper.DumpOptions{
-			CompressionMethod: svc.BackupConfig.Compression.Method,
-			CompressionLevel:  svc.BackupConfig.Compression.Level,
+			CompressionMethod: bcfg.Compression.Method,
+			CompressionLevel:  bcfg.Compression.Level,
 			TempBaseDir:       svc.TempBaseDir,
 			BackupLogID:       logRec.ID,
 			DataSourceID:      ds.ID,
@@ -263,7 +264,7 @@ func (b RunBackup) dumpDatabase(runID string) func(ctx context.Context) (DumpOut
 
 func (b RunBackup) prepareDestinations(dumpOut DumpOutput) func(ctx context.Context) ([]DestinationPlan, error) {
 	return func(ctx context.Context) ([]DestinationPlan, error) {
-		dests := services.From(ctx).Destinations.All()
+		dests := services.From(ctx).ResolveDestinations(ctx).All()
 		if len(dests) == 0 {
 			return nil, workflow.Fatal(errors.New("no backup destinations configured"))
 		}
@@ -323,7 +324,7 @@ func (b RunBackup) storeToDestination(plan DestinationPlan, dumpOut DumpOutput, 
 			"retry_scheduled": false,
 		})
 
-		dest, ok := services.From(ctx).Destinations.Get(plan.DestinationID)
+		dest, ok := services.From(ctx).ResolveDestinations(ctx).Get(plan.DestinationID)
 		if !ok {
 			err := fmt.Errorf("destination %s is not configured", plan.DestinationID)
 			_ = mergeTimelineMetadata(ctx, plan.TimelineID, map[string]any{

@@ -1,12 +1,20 @@
 import React from 'react';
-import {format, parse, isValid} from 'date-fns';
+import {format, parse, isValid, startOfDay} from 'date-fns';
+import {useDebouncedCallback} from '@/hooks/use-debounced-callback';
 import {Calendar, X} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {Calendar as CalendarComponent} from '@/components/ui/calendar';
 import {cn} from '@/lib/utils';
+import {PHONE_FILL_TRIGGER, PHONE_FULL_ROW} from './phone-layout';
 import type {DateRange} from 'react-day-picker';
+
+function parseCalendarDate(value: string): Date | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|T00:00:00(?:\.0+)?(?:Z|\+00:00)$)/.exec(value.trim());
+    if (!match) return null;
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
 
 interface CalendarOptions {
     timePicker?: boolean;
@@ -50,17 +58,23 @@ export function DateRangeFilter({
         to: ''
     });
 
+    const debouncedFilterChange = useDebouncedCallback(onFilterChange, 300);
+
     React.useEffect(() => {
         if (initialValue) {
             const [fromStr, toStr] = initialValue;
-            setDateRange({
-                from: fromStr ? new Date(fromStr) : undefined,
-                to: toStr ? new Date(toStr) : undefined,
-            });
+            // A yyyy-MM-dd value is that local day; new Date() reads it as midnight UTC, the day before west of UTC
+            const from = fromStr ? parseCalendarDate(fromStr) ?? new Date(fromStr) : undefined;
+            const to = toStr ? parseCalendarDate(toStr) ?? new Date(toStr) : undefined;
+            setDateRange({from, to});
             setInputValues({
-                from: fromStr ? format(new Date(fromStr), 'yyyy-MM-dd') : '',
-                to: toStr ? format(new Date(toStr), 'yyyy-MM-dd') : ''
+                from: from ? format(from, 'yyyy-MM-dd') : '',
+                to: to ? format(to, 'yyyy-MM-dd') : ''
             });
+        } else {
+            // Clear the date range when initialValue becomes undefined
+            setDateRange({from: undefined, to: undefined});
+            setInputValues({from: '', to: ''});
         }
     }, [initialValue]);
 
@@ -80,8 +94,9 @@ export function DateRangeFilter({
         }
 
         const newRange = {
-            from: range.from ? new Date(format(range.from, 'yyyy-MM-dd')) : undefined,
-            to: range.to ? new Date(format(range.to, 'yyyy-MM-dd')) : undefined,
+            // The picked local days, without a time; new Date('yyyy-MM-dd') would be the day before west of UTC
+            from: range.from ? startOfDay(range.from) : undefined,
+            to: range.to ? startOfDay(range.to) : undefined,
         };
 
         setDateRange(newRange);
@@ -112,7 +127,7 @@ export function DateRangeFilter({
             setDateRange(newRange);
 
             if (newRange.from || newRange.to) {
-                onFilterChange(identifier, [
+                debouncedFilterChange(identifier, [
                     newRange.from ? format(newRange.from, 'yyyy-MM-dd') : undefined,
                     newRange.to ? format(newRange.to, 'yyyy-MM-dd') : undefined
                 ]);
@@ -121,12 +136,12 @@ export function DateRangeFilter({
     };
 
     return (
-        <div className={cn("flex items-center gap-2", className)}>
+        <div className={cn("flex items-center gap-2", PHONE_FULL_ROW, className)}>
             <Popover>
                 <PopoverTrigger asChild>
                     <Button
                         variant="outline"
-                        className="justify-start text-left font-normal bg-background truncate"
+                        className={cn("justify-start text-left font-normal bg-background truncate", PHONE_FILL_TRIGGER)}
                         style={{ minWidth, width: minWidth }}
                     >
                         <Calendar className="mr-2 h-4 w-4"/>

@@ -25,7 +25,7 @@ func (*ReconcileBackups) Description() string {
 
 func (cmd *ReconcileBackups) Run(ctx context.Context, c *console.Console) error {
 	svc := services.From(ctx)
-	threshold := time.Now().UTC().Add(-svc.BackupConfig.Delivery.StuckAfter)
+	threshold := time.Now().UTC().Add(-svc.ResolveConfig(ctx).Delivery.StuckAfter)
 
 	if !cmd.DryRun {
 		recovered, err := workflow.From(ctx).Recover(ctx)

@@ -25,6 +25,12 @@ type Destination interface {
 	Download(ctx context.Context, file *models.File) *web.Response
 }
 
+// ConnectionTester is an optional interface implemented by destinations that
+// support non-destructive connection health checks from the admin UI.
+type ConnectionTester interface {
+	TestConnection(ctx context.Context) error
+}
+
 func joinRemotePath(base, name string) string {
 	b := strings.Trim(strings.TrimSpace(base), "/")
 	n := strings.TrimLeft(strings.TrimSpace(name), "/")

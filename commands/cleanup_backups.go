@@ -22,7 +22,8 @@ func (*CleanupBackups) Description() string {
 
 func (cmd *CleanupBackups) Run(ctx context.Context, c *console.Console) error {
 	svc := services.From(ctx)
-	results, err := cleanup.Run(ctx, svc.BackupConfig.CleanupStrategy, svc.Destinations, cmd.DataSource, time.Now().UTC())
+	bcfg := svc.ResolveConfig(ctx)
+	results, err := cleanup.Run(ctx, bcfg.CleanupStrategy, svc.ResolveDestinations(ctx), cmd.DataSource, time.Now().UTC())
 	if err != nil {
 		return err
 	}

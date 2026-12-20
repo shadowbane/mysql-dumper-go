@@ -3,4 +3,6 @@
 
 export {DateRangeFilter} from './date-range-filter';
 export {SelectFilter} from './select';
-export type {FilterProps, FilterValue, DateRangeFilterProps, SelectFilterProps, ToggleFilterProps} from './types';
+export {ComboboxFilter} from './combobox-filter';
+export {NumberRangeFilter} from './number-range-filter';
+export type {FilterProps, FilterValue, DateRangeFilterProps, SelectFilterProps, ToggleFilterProps, ComboboxFilterProps, NumberRangeFilterProps} from './types';

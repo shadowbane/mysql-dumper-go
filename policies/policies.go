@@ -19,11 +19,13 @@ func AdminOnly() auth.Ability[models.User] {
 	}
 }
 
-func ManageDataSources() auth.Ability[models.User] { return AdminOnly() }
-func ManageSchedules() auth.Ability[models.User]   { return AdminOnly() }
-func ManageUsers() auth.Ability[models.User]       { return AdminOnly() }
-func ManageRoles() auth.Ability[models.User]       { return AdminOnly() }
-func ManageMenuItems() auth.Ability[models.User]   { return AdminOnly() }
+func ManageDataSources() auth.Ability[models.User]  { return AdminOnly() }
+func ManageDestinations() auth.Ability[models.User] { return AdminOnly() }
+func ManageSchedules() auth.Ability[models.User]    { return AdminOnly() }
+func ManageSettings() auth.Ability[models.User]     { return AdminOnly() }
+func ManageUsers() auth.Ability[models.User]        { return AdminOnly() }
+func ManageRoles() auth.Ability[models.User]        { return AdminOnly() }
+func ManageMenuItems() auth.Ability[models.User]    { return AdminOnly() }
 
 func ViewDataSource(dataSourceID string) auth.Ability[models.User] {
 	return func(ctx context.Context, user *models.User) error {
@@ -48,7 +50,7 @@ func LockBackupLog(log *models.BackupLog) auth.Ability[models.User] {
 		if isAdmin {
 			return nil
 		}
-		if !services.From(ctx).BackupConfig.Members.CanLock {
+		if !services.From(ctx).ResolveConfig(ctx).Members.CanLock {
 			return auth.Deny("You are not allowed to lock backup logs.")
 		}
 		ok, err := user.HasAccessToDataSource(ctx, log.DataSourceID)
@@ -68,7 +70,7 @@ func UnlockBackupLog(log *models.BackupLog) auth.Ability[models.User] {
 		if isAdmin {
 			return nil
 		}
-		if !services.From(ctx).BackupConfig.Members.CanUnlock {
+		if !services.From(ctx).ResolveConfig(ctx).Members.CanUnlock {
 			return auth.Deny("You are not allowed to unlock backup logs.")
 		}
 		ok, err := user.HasAccessToDataSource(ctx, log.DataSourceID)

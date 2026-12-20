@@ -71,12 +71,13 @@ func Options() laravel.Options {
 
 func share(r *web.Request) (inertia.Props, error) {
 	svc := services.From(r)
+	bcfg := svc.ResolveConfig(r)
 	user, loggedIn := models.CurrentUser(r)
 
 	var authUser any
 	canImpersonate := false
 	sidebarOpen := true
-	locale := svc.BackupConfig.DefaultLocale
+	locale := bcfg.DefaultLocale
 
 	if c := r.CookieValue("sidebar_state"); c != "" {
 		sidebarOpen = c == "true"
@@ -89,8 +90,8 @@ func share(r *web.Request) (inertia.Props, error) {
 		u := *user
 		_, _ = u.LoadRoles(r)
 		canImpersonate = u.IsAdministrator
-		u.CanLockBackup = u.IsAdministrator || svc.BackupConfig.Members.CanLock
-		u.CanUnlockBackup = u.IsAdministrator || svc.BackupConfig.Members.CanUnlock
+		u.CanLockBackup = u.IsAdministrator || bcfg.Members.CanLock
+		u.CanUnlockBackup = u.IsAdministrator || bcfg.Members.CanUnlock
 		sidebarOpen = u.PreferredSidebarOpen(sidebarOpen)
 		locale = u.PreferredLang(locale)
 		authUser = u
@@ -118,7 +119,7 @@ func share(r *web.Request) (inertia.Props, error) {
 		},
 		"sidebarOpen":    sidebarOpen,
 		"locale":         locale,
-		"layoutStyle":    svc.BackupConfig.LayoutStyle,
+		"layoutStyle":    bcfg.LayoutStyle,
 		"canImpersonate": canImpersonate,
 		"impersonating": map[string]any{
 			"active":     impActive,

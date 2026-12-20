@@ -5,10 +5,12 @@ import {
     SelectItem,
     SelectTrigger,
 } from '@/components/ui/select';
+import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {Button} from '@/components/ui/button';
-import {X} from 'lucide-react';
+import {Check, ChevronDown, X} from 'lucide-react';
 import {SelectFilterProps} from './types';
 import {cn} from '@/lib/utils';
+import {PHONE_FILL_TRIGGER, PHONE_HALF_ROW} from './phone-layout';
 
 interface ExtendedSelectFilterProps extends Omit<SelectFilterProps, 'type'> {
     resetSignal?: number;
@@ -30,6 +32,7 @@ export function SelectFilter({
     const [value, setValue] = React.useState<string | string[]>(
         multiple ? (Array.isArray(initialValue) ? initialValue : []) : (initialValue || '')
     );
+    const [open, setOpen] = React.useState(false);
 
     React.useEffect(() => {
         if (initialValue) {
@@ -41,14 +44,10 @@ export function SelectFilter({
                     : initialValue,
             );
         } else {
-            // initialValue is falsy (null, undefined, empty string)
-            // This means the filter should be cleared or set to its default empty state.
-            // Empty array for multi-select, empty string for single
             setValue(multiple ? [] : '');
         }
     }, [initialValue, multiple]);
 
-    // Listen for reset signal
     React.useEffect(() => {
         if (resetSignal) {
             setValue(multiple ? [] : '');
@@ -104,14 +103,75 @@ export function SelectFilter({
         return value === optionValue;
     };
 
+    const hasValue = multiple
+        ? Array.isArray(value) && value.length > 0
+        : Boolean(value);
+
+    // Multi-select uses a Popover so every option can always be toggled
+    // (Radix Select won't fire onValueChange when clicking the current value)
+    if (multiple) {
+        return (
+            <div className={cn("flex items-center gap-2", PHONE_HALF_ROW, className)}>
+                <Popover open={open} onOpenChange={setOpen}>
+                    <PopoverTrigger asChild>
+                        <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={open}
+                            className={cn("bg-background justify-between font-normal", PHONE_FILL_TRIGGER)}
+                            style={{minWidth, width: minWidth, maxWidth: minWidth}}
+                        >
+                            <span className="truncate">{getDisplayValue()}</span>
+                            <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50"/>
+                        </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="p-1" style={{width: minWidth}}>
+                        {options.map((option) => {
+                            const selected = isOptionSelected(option.value.toString());
+                            return (
+                                <button
+                                    key={option.value.toString()}
+                                    type="button"
+                                    onClick={() => handleChange(option.value.toString())}
+                                    className={cn(
+                                        "flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm cursor-pointer hover:bg-accent",
+                                        selected && "bg-accent"
+                                    )}
+                                >
+                                    <div className={cn(
+                                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                                        selected ? "bg-primary border-primary" : "border-input"
+                                    )}>
+                                        {selected && <Check className="h-3 w-3 text-primary-foreground"/>}
+                                    </div>
+                                    {option.label}
+                                </button>
+                            );
+                        })}
+                    </PopoverContent>
+                </Popover>
+                {hasValue && (
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 -ml-1"
+                        onClick={handleReset}
+                    >
+                        <X className="h-4 w-4"/>
+                    </Button>
+                )}
+            </div>
+        );
+    }
+
     return (
-        <div className={cn("flex items-center gap-2", className)}>
+        <div className={cn("flex items-center gap-2", PHONE_HALF_ROW, className)}>
             <Select
                 value={Array.isArray(value) ? value[0] || '' : value}
                 onValueChange={handleChange}
             >
                 <SelectTrigger
-                    className="bg-background"
+                    className={cn("bg-background", PHONE_FILL_TRIGGER)}
                     style={{ minWidth, width: minWidth, maxWidth: minWidth }}
                 >
                     <span className="truncate">
@@ -123,28 +183,13 @@ export function SelectFilter({
                         <SelectItem
                             key={option.value.toString()}
                             value={option.value.toString()}
-                            className={multiple && isOptionSelected(option.value.toString()) ? 'bg-accent' : ''}
                         >
-                            <div className="flex items-center gap-2">
-                                {multiple && (
-                                    <div className={cn(
-                                        "w-4 h-4 border rounded flex items-center justify-center",
-                                        isOptionSelected(option.value.toString())
-                                            ? "bg-primary border-primary"
-                                            : "border-input"
-                                    )}>
-                                        {isOptionSelected(option.value.toString()) && (
-                                            <span className="text-primary-foreground text-xs">✓</span>
-                                        )}
-                                    </div>
-                                )}
-                                {option.label}
-                            </div>
+                            {option.label}
                         </SelectItem>
                     ))}
                 </SelectContent>
             </Select>
-            {((multiple && Array.isArray(value) && value.length > 0) || (!multiple && value)) && (
+            {hasValue && (
                 <Button
                     variant="ghost"
                     size="icon"

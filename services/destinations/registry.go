@@ -38,6 +38,29 @@ func (r *Registry) Register(d Destination) {
 	r.byDsk[d.Disk()] = d
 }
 
+// RegisterInactive registers a destination for download/delete lookups of
+// historical backup files without including it in All() for new backups.
+func (r *Registry) RegisterInactive(d Destination) {
+	if _, exists := r.byID[d.ID()]; !exists {
+		r.byID[d.ID()] = d
+	}
+	if _, exists := r.byDsk[d.Disk()]; !exists {
+		r.byDsk[d.Disk()] = d
+	}
+}
+
+// MergeFallbackInactive registers any destinations from fallback that are not
+// already present in r as inactive lookup entries so legacy .env files remain
+// downloadable and deletable after migrating to database-managed destinations.
+func (r *Registry) MergeFallbackInactive(fallback *Registry) {
+	if fallback == nil {
+		return
+	}
+	for _, d := range fallback.byID {
+		r.RegisterInactive(d)
+	}
+}
+
 func (r *Registry) All() []Destination {
 	out := make([]Destination, len(r.list))
 	copy(out, r.list)
@@ -58,7 +81,7 @@ func (r *Registry) FromFile(file *models.File) (Destination, error) {
 			return d, nil
 		}
 	}
-	return nil, fmt.Errorf("backup disk %q not found — is it enabled in BACKUP_DESTINATIONS?", file.Disk)
+	return nil, fmt.Errorf("backup disk %q not found — configure it under Backup Destinations or BACKUP_DESTINATIONS", file.Disk)
 }
 
 func buildDestination(dc backupconfig.DestinationConfig, cfg backupconfig.Config) (Destination, error) {

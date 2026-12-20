@@ -1,134 +1,172 @@
-import Heading from '@/components/heading';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable } from '@/components/ui/data-table-server-side';
+import { createDynamicColumns } from '@/components/ui/data-table/columns/column-factory';
+import { type ColumnConfig } from '@/components/ui/data-table/columns/types';
 import AppLayout from '@/layouts/app-layout';
-import {
-    create as scheduleCreate,
-    destroy as scheduleDestroy,
-    edit as scheduleEdit,
-    index as schedulesIndex,
-    show as scheduleShow,
-} from '@/routes/schedules';
+import { create as scheduleCreate, index as schedulesIndex } from '@/routes/schedules';
 import { type BreadcrumbItem } from '@/types';
-import { type Schedule } from '@/types/backup';
+import { type DataSource, type Schedule } from '@/types/backup';
 import { type PaginatedResponse } from '@/types/paginated-response';
-import { Head, Link, router } from '@inertiajs/react';
-import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Head } from '@inertiajs/react';
+import { format } from 'date-fns';
+import { CalendarClock } from 'lucide-react';
+import { useMemo } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Schedules', href: schedulesIndex().url },
+    { title: 'Schedules', href: schedulesIndex.url() },
 ];
 
-export default function SchedulesIndex({ schedules }: { schedules: PaginatedResponse<Schedule> }) {
+interface SchedulesIndexProps {
+    schedules: PaginatedResponse<Schedule>;
+    dataSources?: DataSource[];
+}
+
+export default function SchedulesIndex({ schedules, dataSources = [] }: SchedulesIndexProps) {
+    const columns = useMemo(() => {
+        const configs: ColumnConfig[] = [
+            {
+                type: 'custom',
+                name: 'name',
+                label: 'Name',
+                sortable: true,
+                transform: (_value, row: Schedule) => (
+                    <div>
+                        <div className="font-medium">{row.name}</div>
+                        {row.description && (
+                            <div className="mt-0.5 text-xs text-muted-foreground">
+                                {row.description}
+                            </div>
+                        )}
+                    </div>
+                ),
+            },
+            {
+                type: 'text',
+                name: 'human_time',
+                label: 'Time (UTC)',
+                sortable: false,
+                className: 'font-mono text-xs',
+            },
+            {
+                type: 'text',
+                name: 'human_days',
+                label: 'Days',
+                sortable: false,
+                className: 'text-sm',
+            },
+            {
+                type: 'custom',
+                name: 'data_sources',
+                label: 'Sources',
+                sortable: false,
+                hideOnMobile: true,
+                transform: (_value, row: Schedule) => {
+                    const count = row.data_sources?.length ?? 0;
+                    return (
+                        <span className="text-sm text-muted-foreground">
+                            {count} {count === 1 ? 'source' : 'sources'}
+                        </span>
+                    );
+                },
+            },
+            {
+                type: 'custom',
+                name: 'is_active',
+                label: 'Status',
+                sortable: true,
+                transform: (_value, row: Schedule) => (
+                    <Badge variant={row.is_active ? 'default' : 'secondary'}>
+                        {row.is_active ? 'Active' : 'Paused'}
+                    </Badge>
+                ),
+            },
+            {
+                type: 'text',
+                name: 'last_run_at',
+                label: 'Last Run',
+                sortable: true,
+                hideOnMobile: true,
+                transformEmpty: true,
+                className: 'text-xs text-muted-foreground',
+                transform: (value) =>
+                    value ? format(new Date(String(value)), 'dd LLL y HH:mm') : 'Never',
+            },
+        ];
+        return createDynamicColumns<Schedule>(configs);
+    }, []);
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Schedules" />
 
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <Heading title="Schedules" description="Configure automated UTC backup schedules" />
-                    <Button asChild>
-                        <Link href={scheduleCreate().url}>
-                            <Plus className="mr-2 h-4 w-4" />
-                            New Schedule
-                        </Link>
-                    </Button>
-                </div>
-
-                <div className="rounded-md border bg-card">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Name</TableHead>
-                                <TableHead>Time</TableHead>
-                                <TableHead>Days</TableHead>
-                                <TableHead>Sources</TableHead>
-                                <TableHead>Status</TableHead>
-                                <TableHead>Last Run</TableHead>
-                                <TableHead className="text-right">Actions</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {schedules.data.length === 0 ? (
-                                <TableRow>
-                                    <TableCell colSpan={7} className="text-center text-muted-foreground">
-                                        No schedules created yet.
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                schedules.data.map((s) => (
-                                    <TableRow key={s.id}>
-                                        <TableCell className="font-medium">
-                                            <Link href={scheduleShow(s.id).url} className="hover:underline">
-                                                {s.name}
-                                            </Link>
-                                        </TableCell>
-                                        <TableCell className="font-mono text-xs">{s.human_time}</TableCell>
-                                        <TableCell className="text-sm">{s.human_days}</TableCell>
-                                        <TableCell>{s.data_sources?.length ?? 0}</TableCell>
-                                        <TableCell>
-                                            <Badge variant={s.is_active ? 'default' : 'secondary'}>
-                                                {s.is_active ? 'Active' : 'Paused'}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell className="text-xs text-muted-foreground">
-                                            {s.last_run_at ? new Date(s.last_run_at).toLocaleString() : 'Never'}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            <div className="flex items-center justify-end gap-1">
-                                                <Button size="sm" variant="ghost" asChild>
-                                                    <Link href={scheduleShow(s.id).url}>
-                                                        <Eye className="h-3.5 w-3.5" />
-                                                    </Link>
-                                                </Button>
-                                                <Button size="sm" variant="ghost" asChild>
-                                                    <Link href={scheduleEdit(s.id).url}>
-                                                        <Pencil className="h-3.5 w-3.5" />
-                                                    </Link>
-                                                </Button>
-                                                <AlertDialog>
-                                                    <AlertDialogTrigger asChild>
-                                                        <Button size="sm" variant="ghost" className="text-destructive">
-                                                            <Trash2 className="h-3.5 w-3.5" />
-                                                        </Button>
-                                                    </AlertDialogTrigger>
-                                                    <AlertDialogContent>
-                                                        <AlertDialogHeader>
-                                                            <AlertDialogTitle>Delete {s.name}?</AlertDialogTitle>
-                                                            <AlertDialogDescription>
-                                                                Existing backup logs will remain intact with their schedule link cleared.
-                                                            </AlertDialogDescription>
-                                                        </AlertDialogHeader>
-                                                        <AlertDialogFooter>
-                                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                            <AlertDialogAction
-                                                                onClick={() => router.delete(scheduleDestroy(s.id).url)}
-                                                            >
-                                                                Delete
-                                                            </AlertDialogAction>
-                                                        </AlertDialogFooter>
-                                                    </AlertDialogContent>
-                                                </AlertDialog>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
-                </div>
+            <div className="flex flex-1 flex-col gap-4 rounded-xl p-4">
+                <DataTable<Schedule, unknown>
+                    pageTitle="Schedules"
+                    pageSubtitle="Configure automated UTC backup schedules"
+                    columns={columns}
+                    data={schedules}
+                    onlyProps={['schedules']}
+                    enableSearch={true}
+                    searchPlaceholder="Search schedule name or description..."
+                    filters={[
+                        {
+                            type: 'select',
+                            identifier: 'is_active',
+                            label: 'Status',
+                            options: [
+                                { label: 'Active', value: '1' },
+                                { label: 'Paused', value: '0' },
+                            ],
+                        },
+                        ...(dataSources.length > 0
+                            ? [
+                                  {
+                                      type: 'select' as const,
+                                      identifier: 'data_source_id',
+                                      label: 'Data Source',
+                                      options: dataSources.map((ds) => ({
+                                          label: ds.name,
+                                          value: ds.id,
+                                      })),
+                                  },
+                              ]
+                            : []),
+                    ]}
+                    emptyState={{
+                        icon: CalendarClock,
+                        title: 'No schedules created yet',
+                        description: 'Create an automated backup schedule to run backups on specific days and times.',
+                    }}
+                    rowClick={{
+                        enabled: true,
+                        action: 'route',
+                        route: schedulesIndex.url(),
+                        routeParam: 'id',
+                        stopPropagation: true,
+                        excludeClickOnColumns: ['actions'],
+                    }}
+                    actions={{
+                        create: {
+                            type: 'route',
+                            label: 'New Schedule',
+                            action: scheduleCreate.url(),
+                        },
+                        preview: {
+                            enabled: true,
+                            baseUrl: schedulesIndex.url(),
+                        },
+                        edit: {
+                            enabled: true,
+                            baseUrl: schedulesIndex.url(),
+                        },
+                        delete: {
+                            enabled: true,
+                            baseUrl: schedulesIndex.url(),
+                            name: 'schedule',
+                            value: 'name',
+                        },
+                    }}
+                />
             </div>
         </AppLayout>
     );
