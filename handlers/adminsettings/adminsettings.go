@@ -294,6 +294,12 @@ func validateKnownSetting(key, val string) string {
 		"backup.cleanup.keep_monthly_months",
 		"backup.cleanup.keep_yearly_years":
 		return checkIntRange(0, 1000000, "Retention value")
+	case "mail.port":
+		return checkIntRange(1, 65535, "SMTP port")
+	case "auth.login.token_ttl_minutes":
+		return checkIntRange(1, 60, "Login token expiry (minutes)")
+	case "auth.login.resend_cooldown_seconds":
+		return checkIntRange(5, 600, "Resend cooldown (seconds)")
 	default:
 		return ""
 	}

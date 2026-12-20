@@ -13,6 +13,7 @@ import (
 func main() {
 	envVars := readDotEnv(".env")
 	normalizePHPLogChannel(envVars)
+	normalizePHPMailMailer(envVars)
 	normalizePHPSessionPrefix(envVars)
 	laravel.Run(bootstrap.Options())
 }
@@ -83,6 +84,30 @@ func readDotEnv(envPath string) map[string]string {
 		vars[key] = val
 	}
 	return vars
+}
+
+// normalizePHPMailMailer maps PHP-only MAIL_MAILER values (such as "smtp")
+// to "log" for go.laravel.com's built-in mail config validator, while our own
+// services/mailer package reads MAIL_HOST/MAIL_PORT/etc. directly for SMTP.
+func normalizePHPMailMailer(dotEnv map[string]string) {
+	if v := strings.TrimSpace(os.Getenv("MAIL_MAILER")); v != "" {
+		if !validGoMailer(v) {
+			_ = os.Setenv("MAIL_MAILER", "log")
+		}
+		return
+	}
+	if v, ok := dotEnv["MAIL_MAILER"]; ok && !validGoMailer(v) {
+		_ = os.Setenv("MAIL_MAILER", "log")
+	}
+}
+
+func validGoMailer(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "failover", "log", "resend", "ses":
+		return true
+	default:
+		return false
+	}
 }
 
 func validGoLogChannels(raw string) bool {

@@ -15,6 +15,7 @@ import (
 	"app/handlers/datasources"
 	"app/handlers/destinations"
 	"app/handlers/menuitems"
+	"app/handlers/queuemonitor"
 	"app/handlers/roles"
 	"app/handlers/schedules"
 	"app/handlers/settings"
@@ -31,7 +32,13 @@ func Web(route *routing.Router, _ *config.Config) {
 
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(g *routing.Router) {
 		g.Get("/login", authhandler.Create).Name("login")
-		g.Post("/login", authhandler.Store)
+		g.Post("/login", authhandler.RequestToken).Name("login.request")
+		g.Post("/login/request-token", authhandler.RequestToken)
+		g.Post("/login/resend-token", authhandler.ResendToken).Name("login.resend")
+		g.Post("/login/reset-email", authhandler.ResetEmail).Name("login.reset")
+		g.Post("/login/verify-token", authhandler.VerifyToken).Name("login.verify")
+		g.Post("/login/passkey/options", authhandler.PasskeyLoginOptions).Name("login.passkey.options")
+		g.Post("/login/passkey/verify", authhandler.PasskeyLoginVerify).Name("login.passkey.verify")
 		g.Get("/two-factor-challenge", authhandler.ShowTwoFactorChallenge).Name("two-factor.login")
 		g.Post("/two-factor-challenge", authhandler.VerifyTwoFactor)
 	})
@@ -54,6 +61,14 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Get("/account-settings/password", settings.EditPassword).Name("user-password.edit")
 		g.Put("/account-settings/password", settings.UpdatePassword).Name("user-password.update")
 		g.Put("/account-settings/preferences", settings.UpdatePreferences).Name("preferences.update")
+
+		// Passkeys (WebAuthn)
+		g.Get("/account-settings/passkeys", settings.ShowPasskeys).Name("passkeys.index")
+		g.Post("/account-settings/passkeys/options", settings.PasskeyRegisterOptions).Name("passkeys.options")
+		g.Post("/account-settings/passkeys", settings.StorePasskey).Name("passkeys.store")
+		g.Patch("/account-settings/passkeys/{passkey}", settings.RenamePasskey).Name("passkeys.update")
+		g.Put("/account-settings/passkeys/{passkey}", settings.RenamePasskey)
+		g.Delete("/account-settings/passkeys/{passkey}", settings.DestroyPasskey).Name("passkeys.destroy")
 
 		g.Get("/account-settings/two-factor", settings.ShowTwoFactor).Name("two-factor.show")
 		g.Post("/user/two-factor-authentication", settings.EnableTwoFactor).Name("two-factor.enable")
@@ -131,6 +146,19 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Get("/settings/{setting}/edit", adminsettings.Edit).Name("settings.edit")
 		g.Put("/settings/{setting}", adminsettings.Update).Name("settings.update")
 		g.Patch("/settings/{setting}", adminsettings.Update)
+
+		// Queue Status & Worker Control
+		g.Get("/queue", queuemonitor.Index).Name("queue.index")
+		g.Post("/queue/restart", queuemonitor.Restart).Name("queue.restart")
+		g.Post("/queue/pause", queuemonitor.Pause).Name("queue.pause")
+		g.Post("/queue/resume", queuemonitor.Resume).Name("queue.resume")
+		g.Post("/queue/ping", queuemonitor.Ping).Name("queue.ping")
+		g.Post("/queue/recover-workflows", queuemonitor.RecoverWorkflows).Name("queue.recover-workflows")
+		g.Post("/queue/clear", queuemonitor.ClearQueue).Name("queue.clear")
+		g.Post("/queue/failed/retry-all", queuemonitor.RetryAllFailed).Name("queue.failed.retry-all")
+		g.Post("/queue/failed/{job}/retry", queuemonitor.RetryFailed).Name("queue.failed.retry")
+		g.Delete("/queue/failed/{job}", queuemonitor.ForgetFailed).Name("queue.failed.forget")
+		g.Delete("/queue/failed", queuemonitor.FlushFailed).Name("queue.failed.flush")
 
 		// Menu Items & Reorder
 		g.Get("/menu-item/reorder", menuitems.Reorder).Name("menu-item.reorder")

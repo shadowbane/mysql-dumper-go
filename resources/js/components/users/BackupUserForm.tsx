@@ -36,7 +36,6 @@ export function BackupUserForm({
     const isEdit = Boolean(user);
     const [name, setName] = useState(user?.name ?? '');
     const [email, setEmail] = useState(user?.email ?? '');
-    const [password, setPassword] = useState('');
     const [selectedRoles, setSelectedRoles] = useState<number[]>(initialRoleIds);
     const [selectedSources, setSelectedSources] = useState<string[]>(initialDataSourceIds);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -57,7 +56,6 @@ export function BackupUserForm({
         const payload = {
             name,
             email,
-            password,
             roles: selectedRoles,
             data_sources: selectedSources,
         };
@@ -92,20 +90,9 @@ export function BackupUserForm({
                         />
                         <InputError message={errors.email} />
                     </div>
-                    <div className="space-y-2">
-                        <Label htmlFor="password">
-                            Password {isEdit && <span className="text-muted-foreground">(leave blank to keep current)</span>}
-                        </Label>
-                        <Input
-                            id="password"
-                            type="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required={!isEdit}
-                            autoComplete="new-password"
-                        />
-                        <InputError message={errors.password} />
-                    </div>
+                    <p className="text-xs text-muted-foreground">
+                        Sign-in is passwordless — users authenticate via an 8-character emailed code or a registered passkey.
+                    </p>
                 </CardContent>
             </Card>
 

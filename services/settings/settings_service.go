@@ -143,6 +143,63 @@ func ResolveConfig(ctx context.Context, base backupconfig.Config, vault *secrets
 		cfg.DefaultLocale = v
 	}
 
+	// SMTP mail configuration: falls back completely to .env MAIL_* until mail.host
+	// is configured in the settings table (so first-time login works out of the box).
+	// mail.password is decrypted via ML-KEM-1024 vault above.
+	if dbHost, ok := get("mail.host"); ok && dbHost != "" {
+		cfg.Mail.Host = dbHost
+		if v, ok := get("mail.port"); ok && v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 65535 {
+				cfg.Mail.Port = n
+			}
+		}
+		if v, ok := get("mail.username"); ok && v != "" {
+			cfg.Mail.Username = v
+		}
+		if v, ok := get("mail.password"); ok && v != "" {
+			cfg.Mail.Password = v
+		}
+		if v, ok := get("mail.encryption"); ok && v != "" {
+			enc := strings.ToLower(v)
+			if enc == "tls" || enc == "ssl" || enc == "none" {
+				cfg.Mail.Encryption = enc
+			}
+		}
+	}
+	if v, ok := get("mail.from_address"); ok && v != "" {
+		cfg.Mail.FromAddress = v
+	}
+	if v, ok := get("mail.from_name"); ok && v != "" {
+		cfg.Mail.FromName = v
+	}
+
+	// Cloudflare Turnstile protection: falls back to .env TURNSTILE_* until
+	// auth.turnstile.site_key is configured in the settings table.
+	// auth.turnstile.secret_key is decrypted via ML-KEM-1024 above.
+	if dbSiteKey, ok := get("auth.turnstile.site_key"); ok && dbSiteKey != "" {
+		cfg.Turnstile.SiteKey = dbSiteKey
+		if v, ok := get("auth.turnstile.secret_key"); ok && v != "" {
+			cfg.Turnstile.SecretKey = v
+		}
+		if v, ok := get("auth.turnstile.enabled"); ok && v != "" {
+			cfg.Turnstile.Enabled = parseBool(v, cfg.Turnstile.Enabled)
+		}
+	} else if v, ok := get("auth.turnstile.enabled"); ok && parseBool(v, false) {
+		cfg.Turnstile.Enabled = true
+	}
+
+	// Passwordless login token & resend rate-limit settings.
+	if v, ok := get("auth.login.token_ttl_minutes"); ok && v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 60 {
+			cfg.LoginAuth.TokenTTLMinutes = n
+		}
+	}
+	if v, ok := get("auth.login.resend_cooldown_seconds"); ok && v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 5 && n <= 600 {
+			cfg.LoginAuth.ResendCooldownSeconds = n
+		}
+	}
+
 	return cfg
 }
 

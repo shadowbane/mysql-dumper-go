@@ -76,6 +76,7 @@ func seedMenuItems(ctx context.Context) error {
 		{name: "Users", grouping: "Administration", link: "/user", icon: "Users", adminRoute: true, roleIDs: []int64{adminRole.ID}},
 		{name: "Roles", grouping: "Administration", link: "/role", icon: "Shield", adminRoute: true, roleIDs: []int64{adminRole.ID}},
 		{name: "Menu Items", grouping: "Administration", link: "/menu-item", icon: "ListTree", adminRoute: true, roleIDs: []int64{adminRole.ID}},
+		{name: "Queue", grouping: "Administration", link: "/queue", icon: "Activity", adminRoute: true, roleIDs: []int64{adminRole.ID}},
 		{name: "Settings", grouping: "Administration", link: "/settings", icon: "Settings", adminRoute: true, roleIDs: []int64{adminRole.ID}},
 	}
 
@@ -224,6 +225,68 @@ func SeedSettings(ctx context.Context) error {
 			key: "system.default_locale", name: "Default Language",
 			desc: "Fallback language when a user has not selected a personal preference.", value: "en",
 			field: models.FieldDefinition{Name: "value", Label: "Language", Type: "select2_from_array", Options: map[string]string{"en": "English", "id": "Bahasa Indonesia"}},
+		},
+		// SMTP Mail Configuration (falls back to .env MAIL_* until mail.host is set here)
+		{
+			key: "mail.host", name: "SMTP Host",
+			desc: "Hostname of the outgoing SMTP server used to deliver sign-in tokens (leave blank to use .env MAIL_* fallback).", value: "",
+			field: models.FieldDefinition{Name: "value", Label: "SMTP Host", Type: "text"},
+		},
+		{
+			key: "mail.port", name: "SMTP Port",
+			desc: "SMTP server port (e.g. 587 for STARTTLS, 465 for SSL/TLS, 1025 for local dev).", value: "587",
+			field: models.FieldDefinition{Name: "value", Label: "SMTP Port", Type: "text"},
+		},
+		{
+			key: "mail.username", name: "SMTP Username",
+			desc: "Username for SMTP authentication (leave empty if unauthenticated).", value: "",
+			field: models.FieldDefinition{Name: "value", Label: "SMTP Username", Type: "text"},
+		},
+		{
+			key: "mail.password", name: "SMTP Password",
+			desc: "Password or API secret for SMTP authentication (encrypted at rest via ML-KEM-1024).", value: "",
+			field: models.FieldDefinition{Name: "value", Label: "SMTP Password", Type: "secret"},
+		},
+		{
+			key: "mail.encryption", name: "SMTP Encryption",
+			desc: "Transport security mode used when connecting to the SMTP server.", value: "tls",
+			field: models.FieldDefinition{Name: "value", Label: "Encryption", Type: "select2_from_array", Options: map[string]string{"tls": "STARTTLS (Recommended)", "ssl": "SSL / Implicit TLS (Port 465)", "none": "None (Plaintext / Local)"}},
+		},
+		{
+			key: "mail.from_address", name: "Mail From Address",
+			desc: "Sender email address shown on outgoing sign-in emails (falls back to .env MAIL_FROM_ADDRESS).", value: "",
+			field: models.FieldDefinition{Name: "value", Label: "From Address", Type: "email"},
+		},
+		{
+			key: "mail.from_name", name: "Mail From Name",
+			desc: "Sender display name shown on outgoing sign-in emails (falls back to .env MAIL_FROM_NAME).", value: "",
+			field: models.FieldDefinition{Name: "value", Label: "From Name", Type: "text"},
+		},
+		// Passwordless Auth & Cloudflare Turnstile
+		{
+			key: "auth.turnstile.enabled", name: "Enable Cloudflare Turnstile",
+			desc: "Require a Cloudflare Turnstile challenge when requesting an email sign-in token.", value: "0",
+			field: models.FieldDefinition{Name: "value", Label: "Enable Cloudflare Turnstile", Type: "checkbox"},
+		},
+		{
+			key: "auth.turnstile.site_key", name: "Turnstile Site Key",
+			desc: "Public Cloudflare Turnstile site key embedded on the login page.", value: "",
+			field: models.FieldDefinition{Name: "value", Label: "Turnstile Site Key", Type: "text"},
+		},
+		{
+			key: "auth.turnstile.secret_key", name: "Turnstile Secret Key",
+			desc: "Private Cloudflare Turnstile secret key used for server-side verification (encrypted via ML-KEM-1024).", value: "",
+			field: models.FieldDefinition{Name: "value", Label: "Turnstile Secret Key", Type: "secret"},
+		},
+		{
+			key: "auth.login.token_ttl_minutes", name: "Login Token Expiry (minutes)",
+			desc: "How many minutes an emailed 8-character sign-in token remains valid.", value: "10",
+			field: models.FieldDefinition{Name: "value", Label: "Expiry (minutes)", Type: "text"},
+		},
+		{
+			key: "auth.login.resend_cooldown_seconds", name: "Login Email Resend Cooldown (seconds)",
+			desc: "Minimum wait in seconds before another sign-in email can be sent to the same address.", value: "60",
+			field: models.FieldDefinition{Name: "value", Label: "Resend Cooldown (seconds)", Type: "text"},
 		},
 	}
 

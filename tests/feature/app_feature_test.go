@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"net/url"
 	"strconv"
 	"testing"
 	"time"
@@ -18,6 +19,9 @@ import (
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/services"
+	"app/services/backupconfig"
+	"app/services/mailer"
 	"app/services/menu"
 	"app/tests"
 )
@@ -211,29 +215,29 @@ func TestLoginValidationErrorsAndSuccess(t *testing.T) {
 	memberRole := seedRole(t, ctx, "Member", "member")
 	user := seedUserWithRole(t, ctx, "user@example.com", "password123", memberRole)
 
-	// Wrong password redirects back and flashes error into the Inertia errors prop.
-	client.From("/login").PostJSON("/login", map[string]any{
-		"email":    "user@example.com",
-		"password": "wrong-password",
+	// Invalid email format redirects back with validation error.
+	client.From("/login").Post("/login", url.Values{
+		"email": {"not-an-email"},
 	}).AssertRedirectBack().
 		AssertGuest().
-		AssertInertia("auth/login").
-		AssertProp("errors.email", "These credentials do not match our records.")
+		AssertInertia("auth/login")
 
-	// Nonexistent email redirects back and flashes the same error into Inertia errors prop.
-	client.From("/login").PostJSON("/login", map[string]any{
-		"email":    "missing@example.com",
-		"password": "password123",
-	}).AssertRedirectBack().
-		AssertGuest().
-		AssertInertia("auth/login").
-		AssertProp("errors.email", "These credentials do not match our records.")
+	// Valid email request issues a passwordless login token without leaking passwords.
+	var sentSubject, sentBody string
+	svc := services.From(ctx)
+	svc.SendMailFunc = func(_ context.Context, _ backupconfig.MailConfig, msg mailer.Message) error {
+		sentSubject = msg.Subject
+		sentBody = msg.TextBody
+		return nil
+	}
 
-	// Valid credentials authenticate and redirect to /dashboard.
-	client.From("/login").PostJSON("/login", map[string]any{
-		"email":    "user@example.com",
-		"password": "password123",
-	}).AssertRedirect("/dashboard").AssertAuthenticatedAs(&user)
+	res := client.From("/login").PostJSON("/login/request-token", map[string]any{
+		"email": user.Email,
+	}).AssertRedirect("/login").AssertGuest()
+
+	if sentBody == "" || sentSubject == "" {
+		t.Fatalf("expected passwordless email to be sent; response=%s", res.Body)
+	}
 }
 
 func TestAdministrationPagesRenderWithExpectedProps(t *testing.T) {

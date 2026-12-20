@@ -253,3 +253,50 @@ func createSettingsAndDestinationsTables(ctx context.Context) error {
 
 	return nil
 }
+
+func createPasswordlessAndPasskeysTables(ctx context.Context) error {
+	if exists, err := schema.HasTable(ctx, "login_tokens"); err != nil {
+		return err
+	} else if !exists {
+		if err := schema.Create(ctx, "login_tokens", func(table *schema.Blueprint) {
+			table.String("id").Length(26).Primary()
+			table.ForeignID("user_id")
+			table.String("email")
+			table.String("token_hash").Length(64).Unique()
+			table.Integer("attempts").Default(0)
+			table.Timestamp("expires_at")
+			table.Timestamp("used_at").Nullable()
+			table.Timestamp("created_at")
+
+			table.Index("user_id")
+			table.Index("email")
+			table.Index("expires_at")
+			table.Foreign("user_id").References("users").CascadeOnDelete()
+		}); err != nil {
+			return err
+		}
+	}
+
+	if exists, err := schema.HasTable(ctx, "passkeys"); err != nil {
+		return err
+	} else if !exists {
+		if err := schema.Create(ctx, "passkeys", func(table *schema.Blueprint) {
+			table.String("id").Length(26).Primary()
+			table.ForeignID("user_id")
+			table.String("name").Length(120)
+			table.String("credential_id").Length(255).Unique()
+			table.LongText("data")
+			table.Boolean("backup_eligible").Default(false)
+			table.Boolean("backup_state").Default(false)
+			table.Timestamp("last_used_at").Nullable()
+			table.Timestamps()
+
+			table.Index("user_id")
+			table.Foreign("user_id").References("users").CascadeOnDelete()
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

@@ -10,17 +10,21 @@ import (
 	"app/services/backupconfig"
 	"app/services/destinations"
 	"app/services/dumper"
+	"app/services/mailer"
 	"app/services/secrets"
 	"app/services/settings"
+	"app/services/turnstile"
 )
 
 type Services struct {
-	BackupConfig backupconfig.Config
-	Destinations *destinations.Registry
-	Vault        *secrets.Vault
-	DumpFunc     func(ctx context.Context, spec dumper.ConnectionSpec, opts dumper.DumpOptions) (*dumper.BackupResult, error)
-	TempBaseDir  string
-	BasePath     string
+	BackupConfig        backupconfig.Config
+	Destinations        *destinations.Registry
+	Vault               *secrets.Vault
+	DumpFunc            func(ctx context.Context, spec dumper.ConnectionSpec, opts dumper.DumpOptions) (*dumper.BackupResult, error)
+	SendMailFunc        func(ctx context.Context, cfg backupconfig.MailConfig, msg mailer.Message) error
+	TurnstileVerifyFunc func(ctx context.Context, cfg backupconfig.TurnstileConfig, token, remoteIP string) error
+	TempBaseDir         string
+	BasePath            string
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -30,12 +34,14 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 	bcfg := backupconfig.Load(env, basePath)
 	return Services{
-		BackupConfig: bcfg,
-		Destinations: destinations.NewRegistry(bcfg),
-		Vault:        secrets.NewVault(basePath, bcfg.SecretsKeyPath),
-		DumpFunc:     dumper.Backup,
-		TempBaseDir:  filepath.Join(basePath, "storage", "app", "private", "temp"),
-		BasePath:     basePath,
+		BackupConfig:        bcfg,
+		Destinations:        destinations.NewRegistry(bcfg),
+		Vault:               secrets.NewVault(basePath, bcfg.SecretsKeyPath),
+		DumpFunc:            dumper.Backup,
+		SendMailFunc:        mailer.Send,
+		TurnstileVerifyFunc: turnstile.Verify,
+		TempBaseDir:         filepath.Join(basePath, "storage", "app", "private", "temp"),
+		BasePath:            basePath,
 	}
 }
 

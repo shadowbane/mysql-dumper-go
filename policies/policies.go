@@ -23,6 +23,7 @@ func ManageDataSources() auth.Ability[models.User]  { return AdminOnly() }
 func ManageDestinations() auth.Ability[models.User] { return AdminOnly() }
 func ManageSchedules() auth.Ability[models.User]    { return AdminOnly() }
 func ManageSettings() auth.Ability[models.User]     { return AdminOnly() }
+func ManageQueue() auth.Ability[models.User]        { return AdminOnly() }
 func ManageUsers() auth.Ability[models.User]        { return AdminOnly() }
 func ManageRoles() auth.Ability[models.User]        { return AdminOnly() }
 func ManageMenuItems() auth.Ability[models.User]    { return AdminOnly() }

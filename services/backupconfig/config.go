@@ -55,6 +55,28 @@ type CleanupStrategy struct {
 	KeepYearlyYears int
 }
 
+type MailConfig struct {
+	Host        string
+	Port        int
+	Username    string
+	Password    string
+	Encryption  string // tls | ssl | none
+	FromAddress string
+	FromName    string
+}
+
+type TurnstileConfig struct {
+	Enabled   bool
+	SiteKey   string
+	SecretKey string
+	VerifyURL string
+}
+
+type LoginAuthConfig struct {
+	TokenTTLMinutes       int
+	ResendCooldownSeconds int
+}
+
 type Config struct {
 	Destinations    []DestinationConfig
 	SFTP            SFTPConfig
@@ -62,6 +84,9 @@ type Config struct {
 	Delivery        DeliveryConfig
 	Members         MembersConfig
 	CleanupStrategy CleanupStrategy
+	Mail            MailConfig
+	Turnstile       TurnstileConfig
+	LoginAuth       LoginAuthConfig
 	LayoutStyle     string
 	DefaultLocale   string
 	SecretsKeyPath  string
@@ -139,6 +164,41 @@ func Load(env *config.Env, basePath string) Config {
 		locale = "en"
 	}
 
+	mailPort := intEnv(env, "MAIL_PORT", 587)
+	if mailPort < 1 || mailPort > 65535 {
+		mailPort = 587
+	}
+	rawMailEnc := strings.TrimSpace(env.String("MAIL_ENCRYPTION", ""))
+	if rawMailEnc == "" {
+		rawMailEnc = strings.TrimSpace(env.String("MAIL_SCHEME", ""))
+	}
+	mailEnc := strings.ToLower(rawMailEnc)
+	switch mailEnc {
+	case "", "null", "none", "smtp":
+		if mailPort == 465 {
+			mailEnc = "ssl"
+		} else if mailPort == 587 && rawMailEnc == "" {
+			mailEnc = "tls"
+		} else {
+			mailEnc = "none"
+		}
+	case "smtps", "ssl":
+		mailEnc = "ssl"
+	case "tls", "starttls":
+		mailEnc = "tls"
+	default:
+		mailEnc = "tls"
+	}
+
+	tokenTTL := intEnv(env, "AUTH_LOGIN_TOKEN_TTL_MINUTES", 10)
+	if tokenTTL < 1 {
+		tokenTTL = 10
+	}
+	resendCooldown := intEnv(env, "AUTH_LOGIN_RESEND_COOLDOWN_SECONDS", 60)
+	if resendCooldown < 5 {
+		resendCooldown = 60
+	}
+
 	return Config{
 		Destinations: dests,
 		SFTP: SFTPConfig{
@@ -170,6 +230,25 @@ func Load(env *config.Env, basePath string) Config {
 			KeepWeeklyWeeks: intEnv(env, "BACKUP_CLEANUP_KEEP_WEEKLY_WEEKS", 8),
 			KeepMonthlyMths: intEnv(env, "BACKUP_CLEANUP_KEEP_MONTHLY_MONTHS", 4),
 			KeepYearlyYears: intEnv(env, "BACKUP_CLEANUP_KEEP_YEARLY_YEARS", 2),
+		},
+		Mail: MailConfig{
+			Host:        cleanNullableEnv(env.String("MAIL_HOST", "")),
+			Port:        mailPort,
+			Username:    cleanNullableEnv(env.String("MAIL_USERNAME", "")),
+			Password:    cleanNullableEnv(env.String("MAIL_PASSWORD", "")),
+			Encryption:  mailEnc,
+			FromAddress: cleanNullableEnv(env.String("MAIL_FROM_ADDRESS", "")),
+			FromName:    firstNonEmptyStr(cleanNullableEnv(env.String("MAIL_FROM_NAME", "")), cleanNullableEnv(env.String("APP_NAME", "DB Dumper"))),
+		},
+		Turnstile: TurnstileConfig{
+			Enabled:   boolEnv(env, "TURNSTILE_ENABLED", false),
+			SiteKey:   strings.TrimSpace(env.String("TURNSTILE_SITE_KEY", "")),
+			SecretKey: strings.TrimSpace(env.String("TURNSTILE_SECRET_KEY", "")),
+			VerifyURL: strings.TrimSpace(env.String("TURNSTILE_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify")),
+		},
+		LoginAuth: LoginAuthConfig{
+			TokenTTLMinutes:       tokenTTL,
+			ResendCooldownSeconds: resendCooldown,
 		},
 		LayoutStyle:    layout,
 		DefaultLocale:  locale,
@@ -206,6 +285,21 @@ func intEnv(env *config.Env, key string, fallback int) int {
 		return fallback
 	}
 	return v
+}
+
+func cleanNullableEnv(raw string) string {
+	v := strings.TrimSpace(raw)
+	if strings.EqualFold(v, "null") {
+		return ""
+	}
+	return v
+}
+
+func firstNonEmptyStr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 func boolEnv(env *config.Env, key string, fallback bool) bool {

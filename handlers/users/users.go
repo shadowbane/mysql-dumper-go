@@ -2,6 +2,8 @@ package users
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"net/http"
 	"strconv"
 	"strings"
@@ -34,7 +36,6 @@ func (f *StoreForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255), model.Unique[models.User]()),
-		rule.Field(&f.Password, rule.Required, rule.Min(8), hash.Password),
 		rule.Field(&f.Roles, rule.Required, rule.Min(1)),
 	)
 }
@@ -158,7 +159,14 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	hashed, err := hash.Make(r, form.Password)
+	rawPassword := strings.TrimSpace(form.Password)
+	if rawPassword == "" {
+		// Passwordless accounts receive a random unguessable placeholder hash.
+		var buf [32]byte
+		_, _ = rand.Read(buf[:])
+		rawPassword = hex.EncodeToString(buf[:])
+	}
+	hashed, err := hash.Make(r, rawPassword)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -239,7 +247,14 @@ func Update(r *web.Request) *web.Response {
 		if len(form.Password) < 8 {
 			return web.Back().WithError("password", "Password must be at least 8 characters.")
 		}
-		hashed, err := hash.Make(r, form.Password)
+		rawPassword := strings.TrimSpace(form.Password)
+	if rawPassword == "" {
+		// Passwordless accounts receive a random unguessable placeholder hash.
+		var buf [32]byte
+		_, _ = rand.Read(buf[:])
+		rawPassword = hex.EncodeToString(buf[:])
+	}
+	hashed, err := hash.Make(r, rawPassword)
 		if err != nil {
 			return web.Fail(err)
 		}

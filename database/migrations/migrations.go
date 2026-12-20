@@ -29,4 +29,5 @@ var All = []db.Migration{
 	{Name: "2026_12_19_000003_add_rilt_columns_to_users_table", Run: addRILTColumnsToUsersTable},
 	{Name: "2026_12_19_000004_create_menu_items_tables", Run: createMenuItemsTables},
 	{Name: "2026_12_20_000005_create_settings_and_destinations_tables", Run: createSettingsAndDestinationsTables},
+	{Name: "2026_12_20_000006_create_passwordless_and_passkeys_tables", Run: createPasswordlessAndPasskeysTables},
 }
