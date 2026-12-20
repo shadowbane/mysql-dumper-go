@@ -100,30 +100,24 @@ func TestApplyPHPEnvBridgeSessionDefaults(t *testing.T) {
 
 	bootstrap.ApplyPHPEnvBridge(cfg, env)
 
-	if cfg.Session.Driver != "laravel-php" {
-		t.Fatalf("expected driver laravel-php, got %q", cfg.Session.Driver)
+	if cfg.Session.Driver != "redis" {
+		t.Fatalf("expected driver redis, got %q", cfg.Session.Driver)
 	}
 	if cfg.Session.Domain != "" {
 		t.Fatalf("expected empty domain when PHP sets null, got %q", cfg.Session.Domain)
 	}
-	if cfg.Session.Cookie != "d_b_dumper_session" {
-		t.Fatalf("expected cookie d_b_dumper_session, got %q", cfg.Session.Cookie)
-	}
 
-	// Explicit SESSION_COOKIE must be preserved.
-	envExplicit := config.NewEnv(map[string]string{
-		"APP_NAME":       "DB Dumper",
+	// Legacy SESSION_DRIVER=laravel-php falls back cleanly to redis.
+	envLegacy := config.NewEnv(map[string]string{
 		"SESSION_DRIVER": "laravel-php",
-		"SESSION_COOKIE": "custom_shared_cookie",
 	})
-	cfgExplicit := &config.Config{
+	cfgLegacy := &config.Config{
 		Session: config.Session{
 			Driver: "laravel-php",
-			Cookie: "custom_shared_cookie",
 		},
 	}
-	bootstrap.ApplyPHPEnvBridge(cfgExplicit, envExplicit)
-	if cfgExplicit.Session.Cookie != "custom_shared_cookie" {
-		t.Fatalf("expected explicit cookie to be preserved, got %q", cfgExplicit.Session.Cookie)
+	bootstrap.ApplyPHPEnvBridge(cfgLegacy, envLegacy)
+	if cfgLegacy.Session.Driver != "redis" {
+		t.Fatalf("expected legacy laravel-php driver to map to redis, got %q", cfgLegacy.Session.Driver)
 	}
 }

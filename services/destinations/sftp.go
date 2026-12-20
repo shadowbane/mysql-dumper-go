@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path"
 	"strings"
@@ -200,27 +201,6 @@ func (s *SftpDestination) DeleteFile(ctx context.Context, file *models.File) err
 	return softDeleteFileRecord(ctx, file)
 }
 
-func (s *SftpDestination) Download(_ context.Context, file *models.File) *web.Response {
-	sshClient, client, err := s.dial()
-	if err != nil {
-		return web.Fail(err)
-	}
-	remotePath := s.fullRemotePath(file.Path)
-	if _, err := client.Stat(remotePath); err != nil {
-		_ = client.Close()
-		_ = sshClient.Close()
-		return web.Abort(404)
-	}
-
-	return web.StreamDownload(file.Filename, func(w io.Writer) error {
-		defer sshClient.Close()
-		defer client.Close()
-		rf, err := client.Open(remotePath)
-		if err != nil {
-			return err
-		}
-		defer rf.Close()
-		_, err = io.Copy(w, rf)
-		return err
-	})
+func (s *SftpDestination) Download(_ context.Context, _ *models.File) *web.Response {
+	return web.Abort(http.StatusForbidden)
 }

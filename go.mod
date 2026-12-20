@@ -10,13 +10,10 @@ require (
 	github.com/klauspost/compress v1.21.0
 	github.com/pkg/sftp v1.13.13
 	github.com/pquerna/otp v1.5.0
-	github.com/shadowbane/laravel-go-phpsession v0.1.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	go.laravel.com v0.4.0
 	golang.org/x/crypto v0.62.0
 )
-
-replace github.com/shadowbane/laravel-go-phpsession => ./third_party/laravel-go-phpsession
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect

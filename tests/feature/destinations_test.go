@@ -347,3 +347,60 @@ func TestSFTPDestinationKeyAndPasswordAuth(t *testing.T) {
 		t.Fatalf("expected clear missing private key error, got: %v", err)
 	}
 }
+
+func TestDownloadsRestrictedToS3Only(t *testing.T) {
+	mockS3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer mockS3.Close()
+
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"BACKUP_DESTINATIONS": `[{"class":"local","disk":"local","path":"database-backups"},{"class":"s3","disk":"s3","path":"database-backups"},{"class":"sftp","disk":"sftp","path":"database-backups"}]`,
+		"AWS_BUCKET":                  "dl-bucket",
+		"AWS_DEFAULT_REGION":          "us-east-1",
+		"AWS_ENDPOINT":                mockS3.URL,
+		"AWS_USE_PATH_STYLE_ENDPOINT": "true",
+		"AWS_ACCESS_KEY_ID":           "test-key",
+		"AWS_SECRET_ACCESS_KEY":       "test-secret",
+	}))
+	ctx := client.Context()
+	admin, logRec := seedBackupLogForDestTest(t, client)
+
+	morph := models.BackupLogMorphType
+	logID := logRec.ID
+	now := time.Now().UTC()
+	makeFile := func(disk string) models.File {
+		lbl := disk
+		f := models.File{
+			Filename:     disk + ".zip",
+			Path:         "database-backups/" + disk + ".zip",
+			Disk:         disk,
+			Label:        &lbl,
+			SizeBytes:    128,
+			FileableType: &morph,
+			FileableID:   &logID,
+			CreatedAt:    now,
+			UpdatedAt:    now,
+		}
+		if err := model.Create(ctx, &f); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+
+	localFile := makeFile("local")
+	sftpFile := makeFile("sftp")
+	s3File := makeFile("s3")
+
+	authed := client.ActingAs(&admin)
+
+	// Local and SFTP downloads must be forbidden (403).
+	authed.Get("/backup-logs/" + logRec.ID + "/files/" + localFile.ID + "/download").AssertForbidden()
+	authed.Get("/backup-logs/" + logRec.ID + "/files/" + sftpFile.ID + "/download").AssertForbidden()
+
+	// S3 download returns a presigned redirect (non-403).
+	s3Resp := authed.Get("/backup-logs/" + logRec.ID + "/files/" + s3File.ID + "/download")
+	if s3Resp.Status == http.StatusForbidden {
+		t.Fatalf("expected S3 download to be allowed, got 403")
+	}
+}

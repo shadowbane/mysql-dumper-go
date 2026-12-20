@@ -164,9 +164,9 @@ export default function BackupLogShow({ backupLog, errors }: Props) {
 
     const downloadIndividualFile = (file: BackupFile) => {
         try {
-            if (file.disk === 'sftp') {
+            if (!file.can_download) {
                 toast.error('Download Disabled', {
-                    description: 'Download backup from sftp disk is disabled',
+                    description: 'Downloads are only available for S3-compatible destinations.',
                 });
                 return;
             }
@@ -379,7 +379,12 @@ export default function BackupLogShow({ backupLog, errors }: Props) {
                                         <>
                                             <Button
                                                 onClick={() => downloadIndividualFile(backupLog.files![0])}
-                                                disabled={backupLog.files[0].disk === 'sftp'}
+                                                disabled={!backupLog.files[0].can_download}
+                                                title={
+                                                    !backupLog.files[0].can_download
+                                                        ? 'Downloads are only available for S3-compatible destinations'
+                                                        : 'Download backup'
+                                                }
                                             >
                                                 <Download className="mr-2 h-4 w-4" />
                                                 Download
@@ -582,7 +587,12 @@ export default function BackupLogShow({ backupLog, errors }: Props) {
                                                             size="sm"
                                                             variant="outline"
                                                             onClick={() => downloadIndividualFile(file)}
-                                                            disabled={file.disk === 'sftp'}
+                                                            disabled={!file.can_download}
+                                                            title={
+                                                                !file.can_download
+                                                                    ? 'Downloads are only available for S3-compatible destinations'
+                                                                    : 'Download backup'
+                                                            }
                                                         >
                                                             <Download className="h-4 w-4" />
                                                         </Button>

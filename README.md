@@ -1,8 +1,6 @@
 # MySQL Dumper (Laravel for Go)
 
-A MySQL database backup manager rewritten with **Laravel for Go** (`go.laravel.com`), **React 19 + Inertia v3 + ShadCN UI** (based on `yayasanvitka/initial-project-rilt`), a pure-Go streaming MySQL dumper, durable multi-stage backup workflows, and shared PHP/Go Redis sessions.
-
-Designed to run side-by-side with the existing PHP `mysql-dumper` application against the **exact same MySQL database, Redis instance, and `.env`**.
+A MySQL database backup manager built with **Laravel for Go** (`go.laravel.com`), **React 19 + Inertia v3 + ShadCN UI** (based on `yayasanvitka/initial-project-rilt`), a pure-Go streaming MySQL dumper, durable multi-stage backup workflows, ML-KEM-1024 encrypted dynamic settings/destinations, and passwordless email/passkey login.
 
 ---
 
@@ -12,8 +10,7 @@ Designed to run side-by-side with the existing PHP `mysql-dumper` application ag
 - **Durable Multi-Stage Workflows (`workflows/run_backup.go`):** Built on `go.laravel.com/workflow`. Each backup survives worker restarts, fans out uploads concurrently across destinations, retries only failing destinations with exponential backoff, and deterministically resolves `Completed`, `Partially Failed`, or `Failed`.
 - **Multi-Destination Storage (`services/destinations`):** Local filesystem, S3-compatible object storage (auto single-PUT / 8 MiB multipart + presigned downloads), and SFTP (key & password auth), with upload size verification, MD5 hashing, and automatic rollback on failure.
 - **GFS Retention & Lock Protection (`services/cleanup`):** Scheduled cleanup preserving newest and locked backups, with backup-ID-verified Lock/Unlock confirmation.
-- **Shared PHP/Go Sessions:** Integrates `github.com/shadowbane/laravel-go-phpsession` so login sessions carry seamlessly across PHP and Go apps.
-- **Full Admin & RILT UI:** Auto-refreshing dashboard, PHP-parity backup logs & detail timeline, data sources, schedules, users, roles, drag-and-drop dynamic sidebar menu builder, user impersonation, TOTP 2FA, and `en`/`id` i18n.
+- **Full Admin & RILT UI:** Auto-refreshing dashboard, backup logs & detail timeline, data sources, schedules, dynamic settings & backup destinations, queue monitor, users, roles, drag-and-drop dynamic sidebar menu builder, user impersonation, passwordless email/passkey login, TOTP 2FA, and `en`/`id` i18n.
 
 ---
 
@@ -123,8 +120,8 @@ SERVER_HOST=127.0.0.1
 SERVER_PORT=28980
 TRUSTED_PROXIES=127.0.0.1,::1
 
-# Shared PHP/Go sessions (SESSION_DRIVER=redis auto-maps to laravel-php)
-SESSION_DRIVER=laravel-php
+# Sessions (redis, database, or cookie)
+SESSION_DRIVER=redis
 REDIS_PREFIX=mysql_dumper_ec_
 
 # Destinations (accepts PHP class names or short names: local, s3, sftp)

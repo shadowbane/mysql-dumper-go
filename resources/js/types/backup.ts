@@ -7,6 +7,7 @@ export interface BackupFile {
     mime_type: string | null;
     size_bytes: number;
     human_size: string;
+    can_download?: boolean;
     hash: string | null;
     created_at: string;
     deleted_at: string | null;

@@ -3,8 +3,8 @@ package destinations
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"strings"
 
@@ -116,24 +116,6 @@ func (l *LocalDestination) DeleteFile(ctx context.Context, file *models.File) er
 	return softDeleteFileRecord(ctx, file)
 }
 
-func (l *LocalDestination) Download(ctx context.Context, file *models.File) *web.Response {
-	disk, err := l.resolveDisk(ctx)
-	if err != nil {
-		return web.Fail(err)
-	}
-	exists, err := disk.Exists(ctx, file.Path)
-	if err != nil || !exists {
-		return web.Abort(404)
-	}
-
-	name := file.Filename
-	return web.StreamDownload(name, func(w io.Writer) error {
-		reader, err := disk.ReadStream(ctx, file.Path)
-		if err != nil {
-			return err
-		}
-		defer reader.Close()
-		_, err = io.Copy(w, reader)
-		return err
-	})
+func (l *LocalDestination) Download(_ context.Context, _ *models.File) *web.Response {
+	return web.Abort(http.StatusForbidden)
 }

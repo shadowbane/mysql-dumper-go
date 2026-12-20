@@ -9,7 +9,6 @@ import (
 	"time"
 	"unicode"
 
-	phpsession "github.com/shadowbane/laravel-go-phpsession"
 	"go.laravel.com/config"
 )
 
@@ -171,19 +170,12 @@ func bridgeRedisURL(cfg *config.Config, env *config.Env) {
 	_ = fmt.Sprintf("%s", redisURL)
 }
 
-func bridgeSession(cfg *config.Config, env *config.Env) {
+func bridgeSession(cfg *config.Config, _ *config.Env) {
 	if strings.EqualFold(strings.TrimSpace(cfg.Session.Domain), "null") {
 		cfg.Session.Domain = ""
 	}
-	if strings.EqualFold(strings.TrimSpace(cfg.Session.Driver), "redis") {
-		cfg.Session.Driver = phpsession.Driver
-	}
-	if strings.EqualFold(cfg.Session.Driver, phpsession.Driver) && strings.TrimSpace(env.String("SESSION_COOKIE", "")) == "" {
-		appName := env.String("APP_NAME", "laravel")
-		if strings.TrimSpace(appName) == "" {
-			appName = "laravel"
-		}
-		cfg.Session.Cookie = PHPSnake(appName) + "_session"
+	if strings.EqualFold(strings.TrimSpace(cfg.Session.Driver), "laravel-php") {
+		cfg.Session.Driver = "redis"
 	}
 }
 

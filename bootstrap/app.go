@@ -6,7 +6,6 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
-	phpsession "github.com/shadowbane/laravel-go-phpsession"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
@@ -34,7 +33,6 @@ import (
 func Options() laravel.Options {
 	return laravel.Options{
 		Configure: ApplyPHPEnvBridge,
-		Packages:  []laravel.Package{phpsession.New[models.User](nil)},
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,

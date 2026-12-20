@@ -18,6 +18,7 @@ import (
 	"app/models"
 	"app/policies"
 	"app/services"
+	"app/services/destinations"
 	"app/workflows"
 )
 
@@ -135,6 +136,7 @@ func Index(r *web.Request) *web.Response {
 		dsMap[s.ID] = s
 	}
 
+	reg := services.From(r).ResolveDestinations(r)
 	for i := range logs {
 		if ds, ok := dsMap[logs[i].DataSourceID]; ok {
 			dsCopy := ds
@@ -147,6 +149,9 @@ func Index(r *web.Request) *web.Response {
 			Get(r)
 		for j := range files {
 			files[j].PopulateComputed()
+			if dest, err := reg.FromFile(&files[j]); err == nil {
+				files[j].CanDownload = destinations.CanDownload(dest)
+			}
 		}
 		logs[i].Files = files
 		logs[i].PopulateComputed()
@@ -187,8 +192,12 @@ func Show(r *web.Request) *web.Response {
 		WhereEq("fileable_id", logRec.ID).
 		WhereNull("deleted_at").
 		Get(r)
+	reg := services.From(r).ResolveDestinations(r)
 	for i := range files {
 		files[i].PopulateComputed()
+		if dest, err := reg.FromFile(&files[i]); err == nil {
+			files[i].CanDownload = destinations.CanDownload(dest)
+		}
 	}
 	logRec.Files = files
 	logRec.PopulateComputed()
@@ -320,6 +329,9 @@ func DownloadFile(r *web.Request) *web.Response {
 	dest, err := services.From(r).ResolveDestinations(r).FromFile(&file)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if !destinations.CanDownload(dest) {
+		return web.Abort(http.StatusForbidden)
 	}
 	return dest.Download(r, &file)
 }

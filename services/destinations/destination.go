@@ -31,6 +31,13 @@ type ConnectionTester interface {
 	TestConnection(ctx context.Context) error
 }
 
+// CanDownload reports whether direct backup downloads are allowed for d.
+// Only S3-compatible destinations are downloadable (via presigned URLs).
+func CanDownload(d Destination) bool {
+	_, ok := d.(*S3Destination)
+	return ok
+}
+
 func joinRemotePath(base, name string) string {
 	b := strings.Trim(strings.TrimSpace(base), "/")
 	n := strings.TrimLeft(strings.TrimSpace(name), "/")

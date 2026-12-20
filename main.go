@@ -14,7 +14,6 @@ func main() {
 	envVars := readDotEnv(".env")
 	normalizePHPLogChannel(envVars)
 	normalizePHPMailMailer(envVars)
-	normalizePHPSessionPrefix(envVars)
 	laravel.Run(bootstrap.Options())
 }
 
@@ -31,34 +30,6 @@ func normalizePHPLogChannel(dotEnv map[string]string) {
 	if v, ok := dotEnv["LOG_CHANNEL"]; ok && !validGoLogChannels(v) {
 		_ = os.Setenv("LOG_CHANNEL", "stderr,daily")
 	}
-}
-
-// normalizePHPSessionPrefix derives PHPSESSION_KEY_PREFIX from REDIS_PREFIX + Str::slug(APP_NAME)-cache-
-// when the PHP .env sets REDIS_PREFIX and omits both CACHE_PREFIX and PHPSESSION_KEY_PREFIX.
-func normalizePHPSessionPrefix(dotEnv map[string]string) {
-	lookup := func(key string) (string, bool) {
-		if v, ok := os.LookupEnv(key); ok {
-			return v, true
-		}
-		v, ok := dotEnv[key]
-		return v, ok
-	}
-
-	if _, ok := lookup("PHPSESSION_KEY_PREFIX"); ok {
-		return
-	}
-	if _, ok := lookup("CACHE_PREFIX"); ok {
-		return
-	}
-	redisPrefix, ok := lookup("REDIS_PREFIX")
-	if !ok {
-		return
-	}
-	appName, ok := lookup("APP_NAME")
-	if !ok || strings.TrimSpace(appName) == "" {
-		appName = "laravel"
-	}
-	_ = os.Setenv("PHPSESSION_KEY_PREFIX", redisPrefix+bootstrap.PHPSlug(appName)+"-cache-")
 }
 
 func readDotEnv(envPath string) map[string]string {

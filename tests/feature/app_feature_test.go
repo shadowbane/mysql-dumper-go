@@ -194,21 +194,6 @@ func TestMemberBackupLogLockPolicyAndMenuReorder(t *testing.T) {
 	}
 }
 
-func TestPhpSessionPackageRegistersCleanly(t *testing.T) {
-	keyBytes := bytes.Repeat([]byte{7}, 32)
-	appKey := "base64:" + base64.StdEncoding.EncodeToString(keyBytes)
-
-	client := tests.New(t, laraveltest.Env(map[string]string{
-		"APP_KEY":               appKey,
-		"SESSION_DRIVER":        "laravel-php",
-		"SESSION_COOKIE":        "d_b_dumper_session",
-		"PHPSESSION_KEY_PREFIX": "mysql_dumper_ec_db-dumper-cache-",
-	}))
-
-	// Guest request should boot cleanly through phpsession middleware and redirect to /login.
-	client.Get("/dashboard").AssertRedirect("/login")
-}
-
 func TestLoginValidationErrorsAndSuccess(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()

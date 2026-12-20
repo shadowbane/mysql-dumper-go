@@ -24,7 +24,8 @@ type File struct {
 	UpdatedAt    time.Time  `json:"updated_at"`
 	DeletedAt    *time.Time `json:"deleted_at"`
 
-	HumanSize string `json:"human_size" db:"-"`
+	HumanSize   string `json:"human_size" db:"-"`
+	CanDownload bool   `json:"can_download" db:"-"`
 }
 
 func (File) TableName() string { return "files" }
