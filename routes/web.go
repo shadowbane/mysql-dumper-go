@@ -143,6 +143,8 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Post("/queue/resume", queuemonitor.Resume).Name("queue.resume")
 		g.Post("/queue/ping", queuemonitor.Ping).Name("queue.ping")
 		g.Post("/queue/recover-workflows", queuemonitor.RecoverWorkflows).Name("queue.recover-workflows")
+		g.Post("/queue/workflows/{run}/retry", queuemonitor.RetryWorkflow).Name("queue.workflows.retry")
+		g.Post("/queue/workflows/{run}/cancel", queuemonitor.CancelWorkflow).Name("queue.workflows.cancel")
 		g.Post("/queue/clear", queuemonitor.ClearQueue).Name("queue.clear")
 		g.Post("/queue/failed/retry-all", queuemonitor.RetryAllFailed).Name("queue.failed.retry-all")
 		g.Post("/queue/failed/{job}/retry", queuemonitor.RetryFailed).Name("queue.failed.retry")

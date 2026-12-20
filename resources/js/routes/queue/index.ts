@@ -19,3 +19,13 @@ export const forgetFailed = (id: string | { id: string }, options?: RouteQueryOp
     makeRoute(`/queue/failed/${extractId(id)}`, 'delete')(options);
 forgetFailed.url = (id: string | { id: string }, options?: RouteQueryOptions) =>
     makeRoute(`/queue/failed/${extractId(id)}`, 'delete').url(options);
+
+export const retryWorkflow = (id: string | { id: string }, options?: RouteQueryOptions) =>
+    makeRoute(`/queue/workflows/${extractId(id)}/retry`, 'post')(options);
+retryWorkflow.url = (id: string | { id: string }, options?: RouteQueryOptions) =>
+    makeRoute(`/queue/workflows/${extractId(id)}/retry`, 'post').url(options);
+
+export const cancelWorkflow = (id: string | { id: string }, options?: RouteQueryOptions) =>
+    makeRoute(`/queue/workflows/${extractId(id)}/cancel`, 'post')(options);
+cancelWorkflow.url = (id: string | { id: string }, options?: RouteQueryOptions) =>
+    makeRoute(`/queue/workflows/${extractId(id)}/cancel`, 'post').url(options);

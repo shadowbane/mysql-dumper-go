@@ -10,6 +10,7 @@ import (
 
 	"app/services"
 	"app/services/mailer"
+	"app/services/queuestatus"
 )
 
 // SendLoginTokenEmail delivers a passwordless 8-character sign-in code asynchronously
@@ -24,6 +25,7 @@ type SendLoginTokenEmail struct {
 
 func (SendLoginTokenEmail) JobOptions() queue.Options {
 	return queue.Options{
+		Queue:   queuestatus.QueueMail,
 		Tries:   3,
 		Backoff: []time.Duration{5 * time.Second, 15 * time.Second},
 		Timeout: 30 * time.Second,

@@ -124,36 +124,80 @@ func Restart(r *web.Request) *web.Response {
 	return web.Redirect("/queue").With("success", "Restart signal sent. Supervisor will respawn queue:work once active jobs complete.")
 }
 
+func requestedQueue(r *web.Request) (string, bool, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get("queue"))
+	if raw == "" {
+		return "", false, nil
+	}
+	if !queuestatus.IsMonitoredQueue(raw) {
+		return "", false, fmt.Errorf("unknown queue %q", raw)
+	}
+	return raw, true, nil
+}
+
 func Pause(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, policies.ManageQueue()); err != nil {
 		return web.Fail(err)
 	}
-	conn, queueName := queuestatus.DefaultConnectionAndQueue(r)
-	if err := queuestatus.Pause(r, conn, queueName); err != nil {
-		return web.Redirect("/queue").With("error", "Failed to pause queue: "+err.Error())
+	qName, hasQueue, err := requestedQueue(r)
+	if err != nil {
+		return web.Abort(http.StatusBadRequest)
 	}
-	return web.Redirect("/queue").With("success", fmt.Sprintf("Queue %s:%s paused.", conn, queueName))
+	conn, _ := queuestatus.DefaultConnectionAndQueue(r)
+	if hasQueue {
+		if err := queuestatus.Pause(r, conn, qName); err != nil {
+			return web.Redirect("/queue").With("error", "Failed to pause queue: "+err.Error())
+		}
+		return web.Redirect("/queue").With("success", fmt.Sprintf("Queue %s:%s paused.", conn, qName))
+	}
+	if err := queuestatus.PauseAll(r); err != nil {
+		return web.Redirect("/queue").With("error", "Failed to pause queues: "+err.Error())
+	}
+	return web.Redirect("/queue").With("success", "All queues paused.")
 }
 
 func Resume(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, policies.ManageQueue()); err != nil {
 		return web.Fail(err)
 	}
-	conn, queueName := queuestatus.DefaultConnectionAndQueue(r)
-	if err := queuestatus.Resume(r, conn, queueName); err != nil {
-		return web.Redirect("/queue").With("error", "Failed to resume queue: "+err.Error())
+	qName, hasQueue, err := requestedQueue(r)
+	if err != nil {
+		return web.Abort(http.StatusBadRequest)
 	}
-	return web.Redirect("/queue").With("success", fmt.Sprintf("Queue %s:%s resumed.", conn, queueName))
+	conn, _ := queuestatus.DefaultConnectionAndQueue(r)
+	if hasQueue {
+		if err := queuestatus.Resume(r, conn, qName); err != nil {
+			return web.Redirect("/queue").With("error", "Failed to resume queue: "+err.Error())
+		}
+		return web.Redirect("/queue").With("success", fmt.Sprintf("Queue %s:%s resumed.", conn, qName))
+	}
+	if err := queuestatus.ResumeAll(r, conn); err != nil {
+		return web.Redirect("/queue").With("error", "Failed to resume queues: "+err.Error())
+	}
+	return web.Redirect("/queue").With("success", "All queues resumed.")
 }
 
 func Ping(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, policies.ManageQueue()); err != nil {
 		return web.Fail(err)
 	}
-	if _, err := queue.Dispatch(r, jobs.QueueHeartbeat{RequestedAt: time.Now().UTC()}); err != nil {
-		return web.Redirect("/queue").With("error", "Failed to dispatch worker ping: "+err.Error())
+	qName, hasQueue, err := requestedQueue(r)
+	if err != nil {
+		return web.Abort(http.StatusBadRequest)
 	}
-	return web.Redirect("/queue").With("success", "Worker heartbeat ping dispatched.")
+	now := time.Now().UTC()
+	if hasQueue {
+		if _, err := queue.Dispatch(r, jobs.QueueHeartbeat{QueueName: qName, RequestedAt: now}); err != nil {
+			return web.Redirect("/queue").With("error", "Failed to dispatch worker ping: "+err.Error())
+		}
+		return web.Redirect("/queue").With("success", fmt.Sprintf("Worker heartbeat ping dispatched to %s.", qName))
+	}
+	for _, target := range queuestatus.MonitoredQueues() {
+		if _, err := queue.Dispatch(r, jobs.QueueHeartbeat{QueueName: target, RequestedAt: now}); err != nil {
+			return web.Redirect("/queue").With("error", "Failed to dispatch worker ping: "+err.Error())
+		}
+	}
+	return web.Redirect("/queue").With("success", "Worker heartbeat ping dispatched to mail & backups queues.")
 }
 
 func RecoverWorkflows(r *web.Request) *web.Response {
@@ -167,16 +211,62 @@ func RecoverWorkflows(r *web.Request) *web.Response {
 	return web.Redirect("/queue").With("success", fmt.Sprintf("Recovered %d overdue workflow run(s).", n))
 }
 
+func RetryWorkflow(r *web.Request) *web.Response {
+	if err := auth.Authorize(r, policies.ManageQueue()); err != nil {
+		return web.Fail(err)
+	}
+	id := workflow.RunID(r.PathValue("run"))
+	ok, err := workflow.Retry(r, id)
+	if err != nil {
+		return web.Redirect("/queue").With("error", "Failed to retry workflow: "+err.Error())
+	}
+	if !ok {
+		return web.Abort(http.StatusNotFound)
+	}
+	return web.Redirect("/queue").With("success", "Workflow run re-queued for retry.")
+}
+
+func CancelWorkflow(r *web.Request) *web.Response {
+	if err := auth.Authorize(r, policies.ManageQueue()); err != nil {
+		return web.Fail(err)
+	}
+	id := workflow.RunID(r.PathValue("run"))
+	ok, err := workflow.Cancel(r, id, "cancelled by administrator")
+	if err != nil {
+		return web.Redirect("/queue").With("error", "Failed to cancel workflow: "+err.Error())
+	}
+	if !ok {
+		return web.Abort(http.StatusNotFound)
+	}
+	return web.Redirect("/queue").With("success", "Workflow run cancelled.")
+}
+
 func ClearQueue(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, policies.ManageQueue()); err != nil {
 		return web.Fail(err)
 	}
-	conn, queueName := queuestatus.DefaultConnectionAndQueue(r)
-	deleted, err := queue.From(r).Clear(r, conn, queueName)
+	qName, hasQueue, err := requestedQueue(r)
 	if err != nil {
-		return web.Redirect("/queue").With("error", "Failed to clear pending jobs: "+err.Error())
+		return web.Abort(http.StatusBadRequest)
 	}
-	return web.Redirect("/queue").With("success", fmt.Sprintf("Cleared %d pending job(s) from %s:%s.", deleted, conn, queueName))
+	conn, _ := queuestatus.DefaultConnectionAndQueue(r)
+	q := queue.From(r)
+	if hasQueue {
+		deleted, err := q.Clear(r, conn, qName)
+		if err != nil {
+			return web.Redirect("/queue").With("error", "Failed to clear pending jobs: "+err.Error())
+		}
+		return web.Redirect("/queue").With("success", fmt.Sprintf("Cleared %d pending job(s) from %s:%s.", deleted, conn, qName))
+	}
+	var totalDeleted int64
+	for _, target := range queuestatus.MonitoredQueues() {
+		deleted, err := q.Clear(r, conn, target)
+		if err != nil {
+			return web.Redirect("/queue").With("error", "Failed to clear pending jobs: "+err.Error())
+		}
+		totalDeleted += deleted
+	}
+	return web.Redirect("/queue").With("success", fmt.Sprintf("Cleared %d pending job(s).", totalDeleted))
 }
 
 func RetryFailed(r *web.Request) *web.Response {

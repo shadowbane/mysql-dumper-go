@@ -15,6 +15,7 @@ import (
 	"app/models"
 	"app/services"
 	"app/services/dumper"
+	"app/services/queuestatus"
 )
 
 var All = []any{
@@ -28,6 +29,12 @@ var All = []any{
 //  4. finalize: deterministically sets Completed / Partially Failed / Failed and cleans temp files.
 type RunBackup struct {
 	BackupLogID string `json:"backup_log_id"`
+}
+
+func (RunBackup) WorkflowOptions() workflow.Options {
+	return workflow.Options{
+		Queue: queuestatus.QueueBackups,
+	}
 }
 
 type DumpOutput struct {

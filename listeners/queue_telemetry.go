@@ -9,11 +9,11 @@ import (
 )
 
 func HandleQueueJobProcessed(ctx context.Context, ev queue.JobProcessed) error {
-	queuestatus.RecordJobActivity(ctx, ev.Job.Name, ev.Outcome.String())
+	queuestatus.RecordJobProcessed(ctx, ev)
 	return nil
 }
 
 func HandleQueueJobFailed(ctx context.Context, ev queue.JobFailed) error {
-	queuestatus.RecordJobActivity(ctx, ev.Job.Name, "failed")
+	queuestatus.RecordJobActivity(ctx, ev.Job.Queue, ev.Job.Name, "failed")
 	return nil
 }
