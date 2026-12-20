@@ -1,0 +1,130 @@
+package routes
+
+import (
+	"net/http"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	authhandler "app/handlers/auth"
+	"app/handlers/backuplogs"
+	"app/handlers/dashboard"
+	"app/handlers/datasources"
+	"app/handlers/menuitems"
+	"app/handlers/roles"
+	"app/handlers/schedules"
+	"app/handlers/settings"
+	"app/handlers/users"
+)
+
+func Web(route *routing.Router, _ *config.Config) {
+	route.Get("/", func(r *web.Request) *web.Response {
+		if auth.Check(r) {
+			return web.Redirect("/dashboard")
+		}
+		return web.Redirect("/login")
+	})
+
+	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(g *routing.Router) {
+		g.Get("/login", authhandler.Create).Name("login")
+		g.Post("/login", authhandler.Store)
+		g.Get("/two-factor-challenge", authhandler.ShowTwoFactorChallenge).Name("two-factor.login")
+		g.Post("/two-factor-challenge", authhandler.VerifyTwoFactor)
+	})
+
+	route.Middleware(auth.Authenticate{}).Group(func(g *routing.Router) {
+
+		g.Get("/dashboard", dashboard.Index).Name("dashboard")
+		g.Post("/logout", authhandler.Destroy).Name("logout")
+		g.Get("/logout", authhandler.Destroy)
+
+		// Account settings & 2FA
+		g.Get("/account-settings", func(*web.Request) *web.Response {
+			return web.Redirect("/account-settings/profile")
+		})
+		g.Get("/account-settings/profile", settings.EditProfile).Name("profile.edit")
+		g.Patch("/account-settings/profile", settings.UpdateProfile).Name("profile.update")
+		g.Put("/account-settings/profile", settings.UpdateProfile)
+		g.Delete("/account-settings/profile", settings.DeleteAccount).Name("profile.destroy")
+
+		g.Get("/account-settings/password", settings.EditPassword).Name("user-password.edit")
+		g.Put("/account-settings/password", settings.UpdatePassword).Name("user-password.update")
+		g.Put("/account-settings/preferences", settings.UpdatePreferences).Name("preferences.update")
+
+		g.Get("/account-settings/two-factor", settings.ShowTwoFactor).Name("two-factor.show")
+		g.Post("/user/two-factor-authentication", settings.EnableTwoFactor).Name("two-factor.enable")
+		g.Post("/user/confirmed-two-factor-authentication", settings.ConfirmTwoFactor).Name("two-factor.confirm")
+		g.Delete("/user/two-factor-authentication", settings.DisableTwoFactor).Name("two-factor.disable")
+		g.Get("/user/two-factor-qr-code", settings.TwoFactorQRCode).Name("two-factor.qr-code")
+		g.Get("/user/two-factor-secret-key", settings.TwoFactorSecretKey).Name("two-factor.secret-key")
+		g.Get("/user/two-factor-recovery-codes", settings.RecoveryCodes).Name("two-factor.recovery-codes")
+		g.Post("/user/two-factor-recovery-codes", settings.RegenerateRecoveryCodes).Name("two-factor.regenerate-recovery-codes")
+
+		// Data Sources
+		g.Get("/data-sources", datasources.Index).Name("data-sources.index")
+		g.Get("/data-sources/create", datasources.Create).Name("data-sources.create")
+		g.Post("/data-sources", datasources.Store).Name("data-sources.store")
+		g.Post("/data-sources/test-connection", datasources.TestConnectionData).Name("data-sources.test-connection")
+		g.Get("/data-sources/{data_source}/edit", datasources.Edit).Name("data-sources.edit")
+		g.Put("/data-sources/{data_source}", datasources.Update).Name("data-sources.update")
+		g.Patch("/data-sources/{data_source}", datasources.Update)
+		g.Delete("/data-sources/{data_source}", datasources.Destroy).Name("data-sources.destroy")
+		g.Post("/data-sources/{data_source}/backup", datasources.BackupSingle).Name("data-sources.single-backup")
+		g.Post("/data-sources/{data_source}/test-connection", datasources.TestConnection).Name("data-sources.test")
+
+		// Schedules
+		g.Get("/schedules", schedules.Index).Name("schedules.index")
+		g.Get("/schedules/create", schedules.Create).Name("schedules.create")
+		g.Post("/schedules", schedules.Store).Name("schedules.store")
+		g.Get("/schedules/{schedule}", schedules.Show).Name("schedules.show")
+		g.Get("/schedules/{schedule}/edit", schedules.Edit).Name("schedules.edit")
+		g.Put("/schedules/{schedule}", schedules.Update).Name("schedules.update")
+		g.Patch("/schedules/{schedule}", schedules.Update)
+		g.Delete("/schedules/{schedule}", schedules.Destroy).Name("schedules.destroy")
+
+		// Backup Logs
+		g.Get("/backup-logs", backuplogs.Index).Name("backup-logs.index")
+		g.Get("/backup-logs/{backup_log}", backuplogs.Show).Name("backup-logs.show")
+		g.Post("/backup-logs/{backup_log}/lock", backuplogs.Lock).Name("backup-logs.lock")
+		g.Post("/backup-logs/{backup_log}/retry", backuplogs.Retry).Name("backup-logs.retry")
+		g.Get("/backup-logs/{backup_log}/files/{file}/download", backuplogs.DownloadFile).Name("backup-logs.files.download")
+		g.Delete("/backup-logs/{backup_log}/files/{file}", backuplogs.DeleteFile).Name("backup-logs.files.delete")
+
+		// Users & Impersonation
+		g.Get("/user", users.Index).Name("user.index")
+		g.Get("/user/create", users.Create).Name("user.create")
+		g.Post("/user", users.Store).Name("user.store")
+		g.Get("/user/{user}/edit", users.Edit).Name("user.edit")
+		g.Put("/user/{user}", users.Update).Name("user.update")
+		g.Patch("/user/{user}", users.Update)
+		g.Delete("/user/{user}", users.Destroy).Name("user.destroy")
+		g.Post("/user/{user}/impersonate", users.Impersonate).Name("user.impersonate")
+		g.Post("/stop-impersonating", users.StopImpersonate).Name("user.stop-impersonate")
+
+		// Roles
+		g.Get("/role", roles.Index).Name("role.index")
+		g.Get("/role/create", roles.Create).Name("role.create")
+		g.Post("/role", roles.Store).Name("role.store")
+		g.Get("/role/{role}/edit", roles.Edit).Name("role.edit")
+		g.Put("/role/{role}", roles.Update).Name("role.update")
+		g.Patch("/role/{role}", roles.Update)
+		g.Delete("/role/{role}", roles.Destroy).Name("role.destroy")
+
+		// Menu Items & Reorder
+		g.Get("/menu-item/reorder", menuitems.Reorder).Name("menu-item.reorder")
+		g.Post("/menu-item/reorder", menuitems.SaveReorder).Name("menu-item.save-reorder")
+		g.Get("/menu-item", menuitems.Index).Name("menu-item.index")
+		g.Get("/menu-item/create", menuitems.Create).Name("menu-item.create")
+		g.Post("/menu-item", menuitems.Store).Name("menu-item.store")
+		g.Get("/menu-item/{menu_item}/edit", menuitems.Edit).Name("menu-item.edit")
+		g.Put("/menu-item/{menu_item}", menuitems.Update).Name("menu-item.update")
+		g.Patch("/menu-item/{menu_item}", menuitems.Update)
+		g.Delete("/menu-item/{menu_item}", menuitems.Destroy).Name("menu-item.destroy")
+	})
+
+	route.Fallback(func(*web.Request) *web.Response {
+		return web.Abort(http.StatusNotFound)
+	})
+}
