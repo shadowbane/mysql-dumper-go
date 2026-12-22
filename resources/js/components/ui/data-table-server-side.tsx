@@ -431,6 +431,7 @@ export function DataTable<TData extends { id: number | string }, TValue>({
     // required keys, so a generic here breaks the canonical copy — the one
     // shared-prop read below casts structurally instead.
     const {url: currentUrl, props: pageProps} = usePage();
+    const filterSignature = filters.map((f) => `${f.identifier}:${f.type}`).join('|');
 
     // Bulk actions state
     const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
@@ -722,8 +723,7 @@ export function DataTable<TData extends { id: number | string }, TValue>({
         );
         // `filters` is rebuilt inline by most consumers; keying on the stable
         // identifier signature keeps this from re-running every render.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentUrl, filters.map(f => `${f.identifier}:${f.type}`).join('|')]);
+    }, [currentUrl, filterSignature]);
 
     // Delete dialog state
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -1164,20 +1164,41 @@ export function DataTable<TData extends { id: number | string }, TValue>({
     const ownedParamNames = useMemo(() => {
         const owned = new Set<string>(['search', 'sort', 'direction']);
 
-        filters.forEach(filter => {
-            owned.add(filter.identifier);
-            if (filter.type === 'date_range') {
-                owned.add(`${filter.identifier}_from`);
-                owned.add(`${filter.identifier}_to`);
-            }
-            if (filter.type === 'number_range') {
-                owned.add(`${filter.identifier}_min`);
-                owned.add(`${filter.identifier}_max`);
-            }
-        });
+        if (filterSignature) {
+            filterSignature.split('|').forEach((entry) => {
+                const separatorIndex = entry.lastIndexOf(':');
+                if (separatorIndex === -1) return;
+                const identifier = entry.slice(0, separatorIndex);
+                const type = entry.slice(separatorIndex + 1);
+                owned.add(identifier);
+                if (type === 'date_range') {
+                    owned.add(`${identifier}_from`);
+                    owned.add(`${identifier}_to`);
+                }
+                if (type === 'number_range') {
+                    owned.add(`${identifier}_min`);
+                    owned.add(`${identifier}_max`);
+                }
+            });
+        }
 
         return owned;
-    }, [filters]);
+    }, [filterSignature]);
+
+    const currentUserId =
+        (pageProps as { auth?: { user?: { id?: number | string } | null } }).auth?.user?.id ?? 'guest';
+
+    const filterStorageKey = useMemo(() => {
+        const path = currentUrl.split('?')[0].split('#')[0];
+
+        return `${FILTER_STORAGE_PREFIX}:${currentUserId}:${path}`;
+    }, [currentUserId, currentUrl]);
+
+    // Tracks the last `${filterStorageKey}::${currentUrl}` processed by the restore effect.
+    // Prevents duplicate visits on re-renders or React StrictMode while still re-applying
+    // saved filters after same-page redirects (e.g. handleDelete, destinations toggle, queue
+    // actions) that navigate back to the clean index URL without unmounting DataTable.
+    const lastHandledUrlRef = React.useRef<string | null>(null);
 
     const updateURL = useCallback((params: Record<string, FilterValue | FilterValue[]>) => {
         const url = new URL(window.location.href);
@@ -1213,6 +1234,11 @@ export function DataTable<TData extends { id: number | string }, TValue>({
             }
         });
 
+        if (persistFilters && !isPageChangeOnly) {
+            const ownedParams = extractOwnedParams(url.searchParams, ownedParamNames, enableSearch);
+            writePersistedFilters(filterStorageKey, ownedParams);
+        }
+
         if (onlyProps) {
             router.get(url.pathname + url.search.toString(), {}, {
                 preserveState: true,
@@ -1225,7 +1251,52 @@ export function DataTable<TData extends { id: number | string }, TValue>({
                 preserveScroll: true,
             });
         }
-    }, [pageParamName, onlyProps, ownedParamNames]);
+    }, [pageParamName, onlyProps, ownedParamNames, persistFilters, enableSearch, filterStorageKey]);
+
+    useEffect(() => {
+        if (!persistFilters) return;
+
+        const restoreKey = `${filterStorageKey}::${currentUrl}`;
+        if (lastHandledUrlRef.current === restoreKey) return;
+        lastHandledUrlRef.current = restoreKey;
+
+        const url = new URL(currentUrl, window.location.origin);
+        const currentOwnedParams = extractOwnedParams(url.searchParams, ownedParamNames, enableSearch);
+        const hasOwnedUrlParams = Object.keys(currentOwnedParams).length > 0;
+
+        if (hasOwnedUrlParams) {
+            writePersistedFilters(filterStorageKey, currentOwnedParams);
+            return;
+        }
+
+        // Do not clobber explicit pagination (?page=2+) when no owned filter params are present.
+        const rawPage = url.searchParams.get(pageParamName);
+        const pageNumber = rawPage ? Number(rawPage) : 1;
+        if (Number.isFinite(pageNumber) && pageNumber > 1) {
+            return;
+        }
+
+        const persisted = readPersistedFilters(filterStorageKey, ownedParamNames, enableSearch);
+        if (!persisted) return;
+
+        // Drop any page param so restored filters always start on page 1.
+        url.searchParams.delete(pageParamName);
+        Object.entries(persisted).forEach(([key, value]) => {
+            url.searchParams.set(key, value);
+        });
+
+        const hash = url.hash || window.location.hash;
+        router.get(
+            url.pathname + url.search + hash,
+            {},
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                ...(onlyProps ? { only: onlyProps } : {}),
+            },
+        );
+    }, [currentUrl, filterStorageKey, pageParamName, onlyProps, ownedParamNames, persistFilters, enableSearch]);
 
     const handleSortChange = (updater: SortingState | ((prev: SortingState) => SortingState)) => {
         const newSorting = typeof updater === 'function' ? updater(sorting) : updater;
@@ -1461,6 +1532,9 @@ export function DataTable<TData extends { id: number | string }, TValue>({
 
     const [resetSignal, setResetSignal] = useState(0);
     const handleResetAll = () => {
+        if (persistFilters) {
+            clearPersistedFilters(filterStorageKey);
+        }
         setSearchTerm("");
         setActiveFilters({});
         setSorting([]);
