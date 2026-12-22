@@ -240,6 +240,102 @@ export function useDataTableView(): DataTableViewContextValue | null {
     return React.useContext(DataTableViewContext);
 }
 
+const FILTER_STORAGE_PREFIX = 'datatable:filters:v1';
+
+function extractOwnedParams(
+    searchParams: URLSearchParams,
+    ownedParamNames: Set<string>,
+    enableSearch: boolean,
+): Record<string, string> {
+    const result: Record<string, string> = {};
+
+    searchParams.forEach((value, key) => {
+        if (!ownedParamNames.has(key)) return;
+        if (!enableSearch && key === 'search') return;
+        if (value.trim() === '') return;
+        result[key] = value;
+    });
+
+    if ('direction' in result) {
+        if (!('sort' in result) || (result.direction !== 'asc' && result.direction !== 'desc')) {
+            delete result.direction;
+        }
+    }
+
+    return result;
+}
+
+function readPersistedFilters(
+    storageKey: string,
+    ownedParamNames: Set<string>,
+    enableSearch: boolean,
+): Record<string, string> | null {
+    if (typeof window === 'undefined') return null;
+
+    try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (!raw) return null;
+
+        const parsed: unknown = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            window.localStorage.removeItem(storageKey);
+            return null;
+        }
+
+        const sanitized: Record<string, string> = {};
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+            if (typeof value !== 'string' || value.trim() === '') continue;
+            if (!ownedParamNames.has(key)) continue;
+            if (!enableSearch && key === 'search') continue;
+            sanitized[key] = value;
+        }
+
+        if ('direction' in sanitized) {
+            if (!('sort' in sanitized) || (sanitized.direction !== 'asc' && sanitized.direction !== 'desc')) {
+                delete sanitized.direction;
+            }
+        }
+
+        if (Object.keys(sanitized).length === 0) {
+            window.localStorage.removeItem(storageKey);
+            return null;
+        }
+
+        return sanitized;
+    } catch {
+        try {
+            window.localStorage.removeItem(storageKey);
+        } catch {
+            // Ignore storage errors (private mode, disabled storage, quota).
+        }
+        return null;
+    }
+}
+
+function writePersistedFilters(storageKey: string, params: Record<string, string>): void {
+    if (typeof window === 'undefined') return;
+
+    try {
+        if (Object.keys(params).length === 0) {
+            window.localStorage.removeItem(storageKey);
+        } else {
+            window.localStorage.setItem(storageKey, JSON.stringify(params));
+        }
+    } catch {
+        // localStorage unavailable (private mode, quota) — filters still work via URL.
+    }
+}
+
+function clearPersistedFilters(storageKey: string): void {
+    if (typeof window === 'undefined') return;
+
+    try {
+        window.localStorage.removeItem(storageKey);
+    } catch {
+        // Ignore storage errors.
+    }
+}
+
 interface DataTableProps<TData, TValue> {
     /** Heading above the table. Omit when the host page already renders one. */
     pageTitle?: string;
@@ -268,6 +364,8 @@ interface DataTableProps<TData, TValue> {
     emptyState?: EmptyStateConfig;
     /** Adds a column-visibility menu to the toolbar. Defaults to true. */
     enableColumnVisibility?: boolean;
+    /** Persist the last filter/search/sort state in browser localStorage per user and route. Defaults to true. */
+    persistFilters?: boolean;
     /**
      * Extra controls for the filter bar - saved views, import, export. Rendered
      * inline with the filters so a list keeps one toolbar instead of growing a
@@ -314,6 +412,7 @@ export function DataTable<TData extends { id: number | string }, TValue>({
                                                                          onlyProps,
                                                                          emptyState,
                                                                          enableColumnVisibility = true,
+                                                                         persistFilters = true,
                                                                          toolbarExtra,
                                                                          scrollMode = 'container',
                                                                      }: DataTableProps<TData, TValue>) {
