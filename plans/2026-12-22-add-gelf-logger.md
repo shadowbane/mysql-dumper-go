@@ -114,7 +114,7 @@ Added `go run . gelf:send-test-exception` to the `## CLI Commands` table in `REA
 
 ---
 
-### 7. Gate GELF delivery on `LOG_CHANNEL` / `LOG_STACK` and preserve Go channels in `main.go`
+### 7. [DONE] Gate GELF delivery on `LOG_CHANNEL` / `LOG_STACK` and preserve Go channels in `main.go`
 
 Edit `main.go`:
 
@@ -208,7 +208,7 @@ Edit `main.go`:
 
 ---
 
-### 8. Add unit tests for `normalizePHPGelfEnabled` and `normalizePHPLogChannel` in `main_test.go`
+### 8. [DONE] Add unit tests for `normalizePHPGelfEnabled` and `normalizePHPLogChannel` in `main_test.go`
 
 Create `main_test.go` in `package main`:
 
@@ -249,7 +249,7 @@ Create `main_test.go` in `package main`:
 
 ---
 
-### 9. Update `.env.example` GELF comment
+### 9. [DONE] Update `.env.example` GELF comment
 
 Edit `.env.example` line 17 to accurately describe the authoritative channel/stack gate:
 
@@ -271,7 +271,7 @@ with:
 
 ---
 
-### 10. Harden `tests/feature/gelf_logger_test.go` and run full verification
+### 10. [DONE] Harden `tests/feature/gelf_logger_test.go` and run full verification
 
 Edit `tests/feature/gelf_logger_test.go` inside `TestGELFLoggerSendsTestExceptionOverTCP`:
 
