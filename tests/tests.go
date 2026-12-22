@@ -20,6 +20,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"BROADCAST_CONNECTION": "discard",
 			"CACHE_STORE":          "memory",
 			"FEATURE_STORE":        "memory",
+			"GELF_LOGGER_ENABLED":  "false",
 			"INERTIA_SSR":          "false",
 			"LOG_CHANNEL":          "stderr",
 			"MAIL_MAILER":          "log",

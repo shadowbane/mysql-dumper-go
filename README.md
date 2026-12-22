@@ -196,6 +196,7 @@ go run . schedule:work
 | `go run . workflow:show <id>` | Inspect a workflow run and its step history |
 | `go run . workflow:retry <id>` | Resume a failed workflow from the failed step |
 | `go run . workflow:recover` | Wake overdue workflow runs |
+| `go run . gelf:send-test-exception` | Send a test exception to the configured GELF/Graylog server to verify connectivity |
 
 ---
 

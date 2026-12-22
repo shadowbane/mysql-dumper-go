@@ -15,6 +15,8 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	gelf "github.com/shadowbane/laravel-go-gelf-logger"
+
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
@@ -34,6 +36,9 @@ import (
 func Options() laravel.Options {
 	return laravel.Options{
 		Configure: ApplyPHPEnvBridge,
+		Packages: []laravel.Package{
+			gelf.New(),
+		},
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,

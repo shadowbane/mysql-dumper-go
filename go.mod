@@ -9,6 +9,7 @@ require (
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/klauspost/compress v1.21.0
 	github.com/pkg/sftp v1.13.13
+	github.com/shadowbane/laravel-go-gelf-logger v0.1.0
 	go.laravel.com v0.4.0
 	golang.org/x/crypto v0.62.0
 )
