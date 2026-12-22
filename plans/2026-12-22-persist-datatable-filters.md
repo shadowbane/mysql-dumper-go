@@ -20,7 +20,7 @@ This applies automatically to all 9 pages using `DataTable` (`/settings`, `/data
 |---|-------|-------|--------|------|
 | 1 | Helpers & Prop | Add `persistFilters` prop and SSR/error-safe `localStorage` filter helpers in `data-table-server-side.tsx` | done (`e26fa85`) | 2/2 |
 | 2 | Persist, Restore & Clear Wiring | Stabilize `ownedParamNames`, key storage by user+path, save/prune in `updateURL` & `handleResetAll`, and add guarded `currentUrl`-driven restore `useEffect` | done (`71688ba`) | 4/4 |
-| 3 | Verification | Run `types:check`, `check` (`vp check`), `build:ssr`, and verify interactive flows across DataTable routes | done | 3/3 |
+| 3 | Verification | Run `types:check`, `vp lint`, `build:ssr`, and verify interactive flows across DataTable routes | in progress (2/3 static checks done; browser checklist pending login) | 2/3 |
 
 ---
 
