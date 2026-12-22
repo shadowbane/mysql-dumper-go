@@ -10,7 +10,8 @@ A MySQL database backup manager built with **Laravel for Go** (`go.laravel.com`)
 - **Durable Multi-Stage Workflows (`workflows/run_backup.go`):** Built on `go.laravel.com/workflow`. Each backup survives worker restarts, fans out uploads concurrently across destinations, retries only failing destinations with exponential backoff, and deterministically resolves `Completed`, `Partially Failed`, or `Failed`.
 - **Multi-Destination Storage (`services/destinations`):** Local filesystem, S3-compatible object storage (auto single-PUT / 8 MiB multipart + presigned downloads), and SFTP (key & password auth), with upload size verification, MD5 hashing, and automatic rollback on failure.
 - **GFS Retention & Lock Protection (`services/cleanup`):** Scheduled cleanup preserving newest and locked backups, with backup-ID-verified Lock/Unlock confirmation.
-- **Full Admin & RILT UI:** Auto-refreshing dashboard, backup logs & detail timeline, data sources, schedules, dynamic settings & backup destinations, Horizon-inspired queue monitor (separate `mail` & `backups` queues, throughput/metrics, idle heartbeats, workflow retry/cancel), users, view-only roles, drag-and-drop dynamic sidebar menu builder, user impersonation, passwordless email/passkey login, and `en`/`id` i18n.
+- **Full Admin & RILT UI:** Auto-refreshing dashboard, backup logs & detail timeline, data sources, schedules, dynamic settings & backup destinations, Horizon-inspired queue monitor (separate `mail` & `backups` queues, throughput/metrics, idle heartbeats, workflow retry/cancel), users, view-only roles, drag-and-drop dynamic sidebar menu builder, user impersonation, passwordless email/passkey login, `en`/`id` i18n, and persistent per-user `localStorage` filters across all server-side DataTables.
+- **GELF / Graylog Logging (`laravel-go-gelf-logger`):** Non-blocking buffered GELF 1.1 structured log & exception delivery over UDP/TCP, gated on `gelf` being active in `LOG_CHANNEL` or `LOG_STACK` (matching Laravel PHP behavior).
 
 ---
 
@@ -196,7 +197,7 @@ go run . schedule:work
 | `go run . workflow:show <id>` | Inspect a workflow run and its step history |
 | `go run . workflow:retry <id>` | Resume a failed workflow from the failed step |
 | `go run . workflow:recover` | Wake overdue workflow runs |
-| `go run . gelf:send-test-exception` | Send a test exception to the configured GELF/Graylog server to verify connectivity |
+| `go run . gelf:send-test-exception` | Send a test exception to the configured GELF/Graylog server to verify connectivity (requires `gelf` in `LOG_CHANNEL` or in `LOG_STACK` when `LOG_CHANNEL=stack`) |
 
 ---
 

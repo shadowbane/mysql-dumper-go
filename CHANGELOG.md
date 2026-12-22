@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
+### Added
+
+- **GELF / Graylog Logging (`laravel-go-gelf-logger`):** Integrated `github.com/shadowbane/laravel-go-gelf-logger` in `bootstrap/app.go`, documented all 10 `GELF_LOGGER_*` environment variables in `.env.example`, and added the `gelf:send-test-exception` connectivity command. Added `normalizePHPGelfEnabled` in `main.go` to enforce Laravel PHP's `LOG_CHANNEL` / `LOG_STACK` opt-in gate (forcing `GELF_LOGGER_ENABLED=false` unless `gelf` is active in `LOG_CHANNEL` or `LOG_STACK`, while preserving remaining valid Go channels such as `stdout,gelf` → `stdout`), along with unit tests (`main_test.go`) and TCP feature tests (`tests/feature/gelf_logger_test.go`).
+- **Persistent DataTable Filters (`resources/js/components/ui/data-table-server-side.tsx`):** Added per-user, per-route `localStorage` persistence (`datatable:filters:v1:<userId>:<path>`) for search, filter, and sort state across all server-side DataTable pages (`/settings`, `/data-sources`, `/backup-logs`, `/schedules`, `/queue`, `/user`, `/destinations`, `/role`, `/menu-item`), automatically restoring the last active filters when returning from edit/Back/Cancel or same-page action redirects and clearing stored state on **Reset All** or manual filter removal.
+
 ## [2.1.0] - 2026-12-20
 
 ### Added
@@ -70,7 +77,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.1.0...HEAD
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v1.0.0...v2.0.0
