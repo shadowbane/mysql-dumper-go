@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-28
+
+### Fixed
+
+- **HTTPS Redirects & Trusted Proxy Defaults for Login:** Defaulted `TRUSTED_PROXIES` (when unset) to loopback and private/Docker proxy networks (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`, with `none`/`false` opt-out) in `bootstrap/env_bridge.go`, added global `upgradeHTTPSRedirects` middleware (`bootstrap/https_redirects.go`) to upgrade same-host `Location`, `X-Inertia-Location`, and `X-Inertia-Redirect` headers to `https://` behind TLS-terminating reverse proxies (preventing Mixed Content errors on `/login/verify-token` and `web.Back()`), aligned `passkeys.NewWebAuthn` with `r.IsSecure()`, updated `.env.example` / `README.md`, and added unit & feature tests (`bootstrap/env_bridge_test.go`, `tests/feature/passwordless_auth_test.go`).
+
+### Changed
+
+- **Framework Upgrade (`go.laravel.com` `v0.4.0` → `v0.7.0`):** Upgraded `go.laravel.com` to `v0.7.0`, migrated `Middleware.Proxies` to `Middleware.TrustedProxies` in `bootstrap/app.go`, and verified the full Go test suite and TypeScript checks.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added
@@ -77,7 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.2.0...HEAD
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.0.0...v2.0.1

@@ -47,7 +47,7 @@ func Options() laravel.Options {
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			if proxies := ConfiguredTrustedProxies(); len(proxies) > 0 {
-				m.Proxies = proxies
+				m.TrustedProxies = proxies
 			}
 			m.Global.Prepend(upgradeHTTPSRedirects(cfg))
 			m.Web.Append(auth.Session[models.User]{})
