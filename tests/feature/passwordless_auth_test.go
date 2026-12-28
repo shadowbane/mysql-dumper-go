@@ -317,3 +317,143 @@ func TestPasskeyOptionsAndManagementEndpoints(t *testing.T) {
 		t.Fatalf("expected passkey to be deleted")
 	}
 }
+
+func TestPasswordlessLoginRedirectsUseHTTPSBehindReverseProxy(t *testing.T) {
+	runProxyLoginFlow := func(t *testing.T, extraEnv map[string]string) {
+		t.Helper()
+		keyPath := filepath.Join(t.TempDir(), "master.key")
+		env := map[string]string{
+			"APP_ENV":          "production",
+			"APP_URL":          "https://yv-db-backup.devhelper.my.id",
+			"SECRETS_KEY_PATH": keyPath,
+		}
+		for k, v := range extraEnv {
+			env[k] = v
+		}
+
+		client := tests.New(t, laraveltest.Env(env))
+		ctx := client.Context()
+		svc := services.From(ctx)
+
+		memberRole := seedRole(t, ctx, "Member", "member")
+		user := seedUserWithRole(t, ctx, "proxy-user@example.com", "unused", memberRole)
+
+		var sent []mailer.Message
+		svc.SendMailFunc = func(_ context.Context, _ backupconfig.MailConfig, msg mailer.Message) error {
+			sent = append(sent, msg)
+			return nil
+		}
+
+		proxied := client.
+			WithIP("172.18.0.2").
+			WithHeader("X-Forwarded-Proto", "https").
+			WithoutRedirects()
+
+		baseURL := "http://yv-db-backup.devhelper.my.id"
+
+		// 1. Visiting protected /dashboard while unauthenticated stores intended URL and redirects over HTTPS.
+		dashRes := proxied.Get(baseURL + "/dashboard")
+		dashRes.AssertStatus(http.StatusFound)
+		if loc := dashRes.Header.Get("Location"); loc != "https://yv-db-backup.devhelper.my.id/login" {
+			t.Fatalf("expected HTTPS redirect to /login, got %q", loc)
+		}
+		proxied.Get(baseURL + "/login").AssertOK()
+
+		// 2. Request sign-in token.
+		reqRes := proxied.From(baseURL+"/login").PostJSON(baseURL+"/login/request-token", map[string]any{
+			"email": user.Email,
+		})
+		reqRes.AssertStatus(http.StatusFound)
+		if loc := reqRes.Header.Get("Location"); loc != "/login" && loc != "https://yv-db-backup.devhelper.my.id/login" {
+			t.Fatalf("expected relative or HTTPS redirect after request-token, got %q", loc)
+		}
+		if len(sent) != 1 {
+			t.Fatalf("expected 1 email sent, got %d", len(sent))
+		}
+		matches := tokenBodyRegex.FindStringSubmatch(sent[0].TextBody)
+		if len(matches) != 2 {
+			t.Fatalf("could not extract 8-char code from %q", sent[0].TextBody)
+		}
+		code := matches[1]
+
+		// 3. Invalid token via web.Back() redirects over HTTPS.
+		badRes := proxied.From("https://yv-db-backup.devhelper.my.id/login").
+			WithHeader("X-Inertia", "true").
+			PostJSON(baseURL+"/login/verify-token", map[string]any{
+				"email": user.Email,
+				"token": "ZZZZZZZZ",
+			})
+		badRes.AssertStatus(http.StatusFound)
+		if loc := badRes.Header.Get("Location"); loc != "https://yv-db-backup.devhelper.my.id/login" {
+			t.Fatalf("expected HTTPS redirect back to /login on invalid token, got %q", loc)
+		}
+
+		// 4. Valid token via Inertia XHR redirects to https://.../dashboard (never http://).
+		okRes := proxied.From("https://yv-db-backup.devhelper.my.id/login").
+			WithHeader("X-Inertia", "true").
+			PostJSON(baseURL+"/login/verify-token", map[string]any{
+				"email": user.Email,
+				"token": code,
+			})
+		okRes.AssertStatus(http.StatusFound).AssertAuthenticatedAs(&user)
+		if loc := okRes.Header.Get("Location"); loc != "https://yv-db-backup.devhelper.my.id/dashboard" {
+			t.Fatalf("expected HTTPS redirect to /dashboard, got %q", loc)
+		}
+	}
+
+	t.Run("default TRUSTED_PROXIES trusts Docker proxy", func(t *testing.T) {
+		runProxyLoginFlow(t, map[string]string{
+			"TRUSTED_PROXIES": "",
+		})
+	})
+
+	t.Run("legacy loopback-only TRUSTED_PROXIES still upgrades same-host redirects via APP_URL", func(t *testing.T) {
+		runProxyLoginFlow(t, map[string]string{
+			"TRUSTED_PROXIES": "127.0.0.1,::1",
+		})
+	})
+
+	t.Run("plain HTTP local dev keeps http redirects", func(t *testing.T) {
+		keyPath := filepath.Join(t.TempDir(), "master.key")
+		client := tests.New(t, laraveltest.Env(map[string]string{
+			"APP_ENV":          "local",
+			"APP_URL":          "http://localhost",
+			"SECRETS_KEY_PATH": keyPath,
+		}))
+		ctx := client.Context()
+		svc := services.From(ctx)
+
+		memberRole := seedRole(t, ctx, "Member", "member")
+		user := seedUserWithRole(t, ctx, "http-user@example.com", "unused", memberRole)
+
+		var sent []mailer.Message
+		svc.SendMailFunc = func(_ context.Context, _ backupconfig.MailConfig, msg mailer.Message) error {
+			sent = append(sent, msg)
+			return nil
+		}
+
+		noRedir := client.WithoutRedirects()
+		dashRes := noRedir.Get("/dashboard")
+		dashRes.AssertStatus(http.StatusFound)
+		if loc := dashRes.Header.Get("Location"); !strings.HasPrefix(loc, "http://") {
+			t.Fatalf("expected http:// redirect in local HTTP mode, got %q", loc)
+		}
+
+		noRedir.From("/login").PostJSON("/login/request-token", map[string]any{
+			"email": user.Email,
+		}).AssertStatus(http.StatusFound)
+		matches := tokenBodyRegex.FindStringSubmatch(sent[0].TextBody)
+		if len(matches) != 2 {
+			t.Fatalf("could not extract code")
+		}
+
+		okRes := noRedir.From("/login").PostJSON("/login/verify-token", map[string]any{
+			"email": user.Email,
+			"token": matches[1],
+		})
+		okRes.AssertStatus(http.StatusFound).AssertAuthenticatedAs(&user)
+		if loc := okRes.Header.Get("Location"); !strings.HasPrefix(loc, "http://") {
+			t.Fatalf("expected http:// redirect in local HTTP mode, got %q", loc)
+		}
+	})
+}

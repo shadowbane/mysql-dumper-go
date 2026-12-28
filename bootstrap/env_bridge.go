@@ -258,26 +258,41 @@ func isolateRuntimeTables(cfg *config.Config) {
 var (
 	trustedProxiesMu sync.RWMutex
 	trustedProxies   []string
+
+	defaultTrustedProxies = []string{
+		"127.0.0.0/8",
+		"::1",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+		"100.64.0.0/10",
+		"fc00::/7",
+	}
 )
 
-func bridgeTrustedProxies(cfg *config.Config, env *config.Env) {
+func bridgeTrustedProxies(_ *config.Config, env *config.Env) {
 	raw := strings.TrimSpace(env.String("TRUSTED_PROXIES", ""))
 	var list []string
-	if raw != "" {
+	switch {
+	case raw == "":
+		list = append([]string(nil), defaultTrustedProxies...)
+	case strings.EqualFold(raw, "none") || strings.EqualFold(raw, "false"):
+		list = nil
+	default:
 		for _, part := range strings.Split(raw, ",") {
 			if p := strings.TrimSpace(part); p != "" {
 				list = append(list, p)
 			}
 		}
-	} else if cfg.App.Env == "local" {
-		list = []string{"127.0.0.1", "::1"}
 	}
 	trustedProxiesMu.Lock()
 	trustedProxies = list
 	trustedProxiesMu.Unlock()
 }
 
-func configuredTrustedProxies() []string {
+// ConfiguredTrustedProxies returns a copy of the trusted proxy list resolved by
+// the environment bridge.
+func ConfiguredTrustedProxies() []string {
 	trustedProxiesMu.RLock()
 	defer trustedProxiesMu.RUnlock()
 	out := make([]string, len(trustedProxies))

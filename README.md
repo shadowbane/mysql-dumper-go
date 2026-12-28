@@ -119,7 +119,8 @@ Key environment variables:
 APP_URL=https://mysql-dumper-go.test
 SERVER_HOST=127.0.0.1
 SERVER_PORT=28980
-TRUSTED_PROXIES=127.0.0.1,::1
+# Loopback + private/Docker proxy networks are trusted by default when unset; set * to trust any calling proxy
+# TRUSTED_PROXIES=*
 
 # Sessions (redis, database, or cookie)
 SESSION_DRIVER=redis

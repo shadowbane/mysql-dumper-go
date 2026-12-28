@@ -1,6 +1,7 @@
 package bootstrap_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -119,5 +120,45 @@ func TestApplyPHPEnvBridgeSessionDefaults(t *testing.T) {
 	bootstrap.ApplyPHPEnvBridge(cfgLegacy, envLegacy)
 	if cfgLegacy.Session.Driver != "redis" {
 		t.Fatalf("expected legacy laravel-php driver to map to redis, got %q", cfgLegacy.Session.Driver)
+	}
+}
+
+func TestApplyPHPEnvBridgeTrustedProxiesDefaultsAndOverrides(t *testing.T) {
+	wantDefaults := []string{
+		"127.0.0.0/8",
+		"::1",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+		"100.64.0.0/10",
+		"fc00::/7",
+	}
+
+	for _, appEnv := range []config.Environment{config.Production, config.Local} {
+		cfg := &config.Config{App: config.App{Env: appEnv}}
+		bootstrap.ApplyPHPEnvBridge(cfg, config.NewEnv(nil))
+		if got := bootstrap.ConfiguredTrustedProxies(); !slices.Equal(got, wantDefaults) {
+			t.Fatalf("APP_ENV=%s unset TRUSTED_PROXIES = %v, want %v", appEnv, got, wantDefaults)
+		}
+	}
+
+	for _, optOut := range []string{"none", "NONE", "false"} {
+		cfg := &config.Config{App: config.App{Env: config.Production}}
+		bootstrap.ApplyPHPEnvBridge(cfg, config.NewEnv(map[string]string{"TRUSTED_PROXIES": optOut}))
+		if got := bootstrap.ConfiguredTrustedProxies(); len(got) != 0 {
+			t.Fatalf("TRUSTED_PROXIES=%q expected empty list, got %v", optOut, got)
+		}
+	}
+
+	cfgStar := &config.Config{App: config.App{Env: config.Production}}
+	bootstrap.ApplyPHPEnvBridge(cfgStar, config.NewEnv(map[string]string{"TRUSTED_PROXIES": "*"}))
+	if got := bootstrap.ConfiguredTrustedProxies(); !slices.Equal(got, []string{"*"}) {
+		t.Fatalf("TRUSTED_PROXIES=* = %v, want [*]", got)
+	}
+
+	cfgCustom := &config.Config{App: config.App{Env: config.Production}}
+	bootstrap.ApplyPHPEnvBridge(cfgCustom, config.NewEnv(map[string]string{"TRUSTED_PROXIES": " 10.1.0.0/16 , 192.168.1.10 "}))
+	if got := bootstrap.ConfiguredTrustedProxies(); !slices.Equal(got, []string{"10.1.0.0/16", "192.168.1.10"}) {
+		t.Fatalf("custom TRUSTED_PROXIES = %v", got)
 	}
 }

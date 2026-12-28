@@ -88,7 +88,7 @@ func NewWebAuthn(r *web.Request) (*webauthn.WebAuthn, error) {
 		proto = strings.TrimSpace(proto[:idx])
 	}
 	if proto == "" {
-		if r.TLS != nil {
+		if r.IsSecure() {
 			proto = "https"
 		} else {
 			proto = "http"

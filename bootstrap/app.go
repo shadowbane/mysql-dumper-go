@@ -46,9 +46,10 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			if proxies := configuredTrustedProxies(); len(proxies) > 0 {
+			if proxies := ConfiguredTrustedProxies(); len(proxies) > 0 {
 				m.Proxies = proxies
 			}
+			m.Global.Prepend(upgradeHTTPSRedirects(cfg))
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
