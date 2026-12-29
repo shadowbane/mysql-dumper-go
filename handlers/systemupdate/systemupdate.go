@@ -3,8 +3,6 @@ package systemupdate
 import (
 	"fmt"
 	"net/http"
-	"strings"
-	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -13,7 +11,6 @@ import (
 	"app/policies"
 	"app/services"
 	"app/services/activitylog"
-	"app/services/updater"
 )
 
 func Show(r *web.Request) *web.Response {
@@ -21,21 +18,6 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	svc := services.From(r)
-	if config.From(r).App.Env == config.Local {
-		cur := strings.TrimSpace(svc.Updater.CurrentVersion)
-		if cur == "" {
-			cur = "dev"
-		}
-		return web.JSON(updater.Status{
-			Enabled:           false,
-			CurrentVersion:    cur,
-			IsDev:             strings.EqualFold(cur, "dev"),
-			CanSelfUpdate:     false,
-			UnsupportedReason: "Auto-update is disabled in the local development environment.",
-			CheckedAt:         time.Now().UTC().Format(time.RFC3339),
-		})
-	}
-
 	q := r.URL.Query().Get("refresh")
 	force := q == "1" || q == "true"
 
@@ -44,6 +26,10 @@ func Show(r *web.Request) *web.Response {
 		return web.JSON(map[string]any{
 			"error": err.Error(),
 		}).WithStatus(http.StatusBadGateway)
+	}
+	if config.From(r).App.Env == config.Local {
+		status.CanSelfUpdate = false
+		status.UnsupportedReason = "Auto-update is disabled in the local development environment."
 	}
 	return web.JSON(status)
 }

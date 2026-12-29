@@ -1,3 +1,10 @@
+export interface SystemReleaseEntry {
+    version: string;
+    url?: string;
+    notes?: string;
+    published_at?: string;
+}
+
 export interface SystemUpdateStatus {
     enabled: boolean;
     current_version: string;
@@ -9,6 +16,7 @@ export interface SystemUpdateStatus {
     release_url?: string;
     release_notes?: string;
     published_at?: string;
+    releases?: SystemReleaseEntry[];
     asset_name?: string;
     asset_size?: number;
     checked_at: string;

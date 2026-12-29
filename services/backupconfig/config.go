@@ -259,7 +259,7 @@ func Load(env *config.Env, basePath string) Config {
 			ResendCooldownSeconds: resendCooldown,
 		},
 		Update: UpdateConfig{
-			Enabled:     !strings.EqualFold(env.String("APP_ENV", "local"), "local") && boolEnv(env, "UPDATE_ENABLED", true),
+			Enabled:     boolEnv(env, "UPDATE_ENABLED", true),
 			GitHubRepo:  firstNonEmptyStr(strings.TrimSpace(env.String("UPDATE_GITHUB_REPO", "")), "shadowbane/mysql-dumper-go"),
 			GitHubToken: cleanNullableEnv(env.String("UPDATE_GITHUB_TOKEN", "")),
 			APIBaseURL:  firstNonEmptyStr(strings.TrimSpace(env.String("UPDATE_API_BASE_URL", "")), "https://api.github.com"),

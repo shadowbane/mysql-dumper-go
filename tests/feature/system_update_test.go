@@ -128,21 +128,49 @@ func TestSystemUpdateDisabledInLocalEnvironment(t *testing.T) {
 		"APP_ENV": "local",
 	}))
 	ctx := client.Context()
+	svc := services.From(ctx)
 
 	adminRole := seedRole(t, ctx, "Administrator", "administrator")
 	admin := seedUserWithRole(t, ctx, "local-admin@example.com", "pw", adminRole)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/shadowbane/mysql-dumper-go/releases/latest" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"tag_name": "v2.5.1",
+				"html_url": "https://github.com/shadowbane/mysql-dumper-go/releases/tag/v2.5.1",
+				"body":     "### Fixed\n- Example note",
+				"assets":   []map[string]any{},
+			})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	svc.Updater = &updater.Updater{
+		Config: backupconfig.UpdateConfig{
+			Enabled:    true,
+			GitHubRepo: "shadowbane/mysql-dumper-go",
+			APIBaseURL: srv.URL,
+		},
+		CurrentVersion: "dev",
+		BasePath:       t.TempDir(),
+		ExecPath:       filepath.Join(t.TempDir(), "mysql-dumper-go"),
+		HTTPClient:     srv.Client(),
+	}
 
 	authedAdmin := client.ActingAs(&admin)
 	authedAdmin.Get("/settings").
 		AssertOK().
 		AssertInertia("admin/settings/index")
 
-	res := authedAdmin.GetJSON("/system/update")
+	res := authedAdmin.GetJSON("/system/update?refresh=1")
 	res.AssertOK()
-	if !strings.Contains(res.Body, `"enabled":false`) ||
+	if !strings.Contains(res.Body, `"latest_version":"v2.5.1"`) ||
+		!strings.Contains(res.Body, `"release_notes":"### Fixed\n- Example note"`) ||
 		!strings.Contains(res.Body, `"can_self_update":false`) ||
 		!strings.Contains(res.Body, `"Auto-update is disabled in the local development environment."`) {
-		t.Fatalf("expected disabled local status, got: %s", res.Body)
+		t.Fatalf("expected release notes visible with disabled local auto-update, got: %s", res.Body)
 	}
 
 	authedAdmin.PostJSON("/system/update", nil).AssertStatus(http.StatusUnprocessableEntity)

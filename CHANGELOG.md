@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.2] - 2026-12-29
+
+### Changed
+
+- **System Update Changelog Timeline (`services/updater/updater.go`, `SystemUpdateCard.tsx`):** Fetched up to 10 recent published GitHub Releases (`GET /repos/{owner}/{repo}/releases?per_page=10`, filtering out drafts/prereleases with `/releases/latest` fallback) and redesigned the collapsible panel into a Keep-a-Changelog timeline with version headers, `Latest`/`Installed` badges, formatted publish dates, semantic category pills, structured title/description items, subtle inline code styling, and shortened GitHub compare links.
+- **Local Environment Update Check Visibility (`handlers/systemupdate/systemupdate.go`, `services/backupconfig/config.go`):** Allowed `GET /system/update` in `APP_ENV=local` so the update status and changelog timeline remain visible during local development while keeping `POST /system/update` disabled (`422`).
+
+### Fixed
+
+- **Release Notes Markdown Parser & Release Workflow (`SystemUpdateCard.tsx`, `.github/workflows/release-ecr.yml`):** Replaced the shared module-level `/g` regex in `renderInlineMarkdown` with a per-call `RegExp` and recursion guard to prevent infinite loops on nested formatting, and set `fetch-depth: 0` in the `release-binary` workflow job so automatic `Full Changelog` compare links generate reliably.
+
 ## [2.5.1] - 2026-12-29
 
 ### Fixed
@@ -113,7 +124,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.1...HEAD
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.2...HEAD
+[2.5.2]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.3.0...v2.4.0

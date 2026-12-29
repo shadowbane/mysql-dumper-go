@@ -297,3 +297,89 @@ func TestUpdaterRejectsChecksumMismatchAndPathTraversal(t *testing.T) {
 		}
 	})
 }
+
+func TestUpdaterCheckReturnsRecentReleases(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/shadowbane/mysql-dumper-go/releases" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{
+					"tag_name":     "v2.6.0-draft",
+					"draft":        true,
+					"prerelease":   false,
+					"html_url":     "https://github.com/shadowbane/mysql-dumper-go/releases/tag/v2.6.0-draft",
+					"body":         "Draft notes",
+					"published_at": "2026-12-30T00:00:00Z",
+				},
+				{
+					"tag_name":     "v2.6.0-rc1",
+					"draft":        false,
+					"prerelease":   true,
+					"html_url":     "https://github.com/shadowbane/mysql-dumper-go/releases/tag/v2.6.0-rc1",
+					"body":         "RC notes",
+					"published_at": "2026-12-29T18:00:00Z",
+				},
+				{
+					"tag_name":     "v2.5.1",
+					"draft":        false,
+					"prerelease":   false,
+					"html_url":     "https://github.com/shadowbane/mysql-dumper-go/releases/tag/v2.5.1",
+					"body":         "### Fixed\n- Overlayfs fix",
+					"published_at": "2026-12-29T12:44:47Z",
+				},
+				{
+					"tag_name":     "v2.5.0",
+					"draft":        false,
+					"prerelease":   false,
+					"html_url":     "https://github.com/shadowbane/mysql-dumper-go/releases/tag/v2.5.0",
+					"body":         "### Added\n- Audit logs",
+					"published_at": "2026-12-29T12:00:00Z",
+				},
+				{
+					"tag_name":     "v2.4.0",
+					"draft":        false,
+					"prerelease":   false,
+					"html_url":     "https://github.com/shadowbane/mysql-dumper-go/releases/tag/v2.4.0",
+					"body":         "**Full Changelog**: https://github.com/shadowbane/mysql-dumper-go/compare/v2.3.0...v2.4.0",
+					"published_at": "2026-12-29T11:00:00Z",
+				},
+			})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	u := &updater.Updater{
+		Config: backupconfig.UpdateConfig{
+			Enabled:    true,
+			GitHubRepo: "shadowbane/mysql-dumper-go",
+			APIBaseURL: srv.URL,
+		},
+		CurrentVersion: "v2.5.0",
+		BasePath:       t.TempDir(),
+		ExecPath:       filepath.Join(t.TempDir(), "mysql-dumper-go"),
+		HTTPClient:     srv.Client(),
+	}
+
+	st, err := u.Check(context.Background(), true)
+	if err != nil {
+		t.Fatalf("Check failed: %v", err)
+	}
+	if st.LatestVersion != "v2.5.1" {
+		t.Fatalf("expected LatestVersion v2.5.1, got %q", st.LatestVersion)
+	}
+	if st.ReleaseNotes != "### Fixed\n- Overlayfs fix" {
+		t.Fatalf("unexpected ReleaseNotes: %q", st.ReleaseNotes)
+	}
+	if len(st.Releases) != 3 {
+		t.Fatalf("expected 3 published releases, got %d: %+v", len(st.Releases), st.Releases)
+	}
+	wantVersions := []string{"v2.5.1", "v2.5.0", "v2.4.0"}
+	for i, want := range wantVersions {
+		got := st.Releases[i]
+		if got.Version != want || got.URL == "" || got.Notes == "" || got.PublishedAt == "" {
+			t.Fatalf("release[%d] = %+v, want version %q with URL, Notes, PublishedAt", i, got, want)
+		}
+	}
+}

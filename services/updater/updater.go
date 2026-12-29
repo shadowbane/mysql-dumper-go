@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,20 +36,28 @@ var (
 	renamePath             = os.Rename
 )
 
+type ReleaseEntry struct {
+	Version     string `json:"version"`
+	URL         string `json:"url,omitempty"`
+	Notes       string `json:"notes,omitempty"`
+	PublishedAt string `json:"published_at,omitempty"`
+}
+
 type Status struct {
-	Enabled           bool   `json:"enabled"`
-	CurrentVersion    string `json:"current_version"`
-	LatestVersion     string `json:"latest_version"`
-	UpdateAvailable   bool   `json:"update_available"`
-	IsDev             bool   `json:"is_dev"`
-	CanSelfUpdate     bool   `json:"can_self_update"`
-	UnsupportedReason string `json:"unsupported_reason,omitempty"`
-	ReleaseURL        string `json:"release_url,omitempty"`
-	ReleaseNotes      string `json:"release_notes,omitempty"`
-	PublishedAt       string `json:"published_at,omitempty"`
-	AssetName         string `json:"asset_name,omitempty"`
-	AssetSize         int64  `json:"asset_size,omitempty"`
-	CheckedAt         string `json:"checked_at"`
+	Enabled           bool           `json:"enabled"`
+	CurrentVersion    string         `json:"current_version"`
+	LatestVersion     string         `json:"latest_version"`
+	UpdateAvailable   bool           `json:"update_available"`
+	IsDev             bool           `json:"is_dev"`
+	CanSelfUpdate     bool           `json:"can_self_update"`
+	UnsupportedReason string         `json:"unsupported_reason,omitempty"`
+	ReleaseURL        string         `json:"release_url,omitempty"`
+	ReleaseNotes      string         `json:"release_notes,omitempty"`
+	PublishedAt       string         `json:"published_at,omitempty"`
+	Releases          []ReleaseEntry `json:"releases,omitempty"`
+	AssetName         string         `json:"asset_name,omitempty"`
+	AssetSize         int64          `json:"asset_size,omitempty"`
+	CheckedAt         string         `json:"checked_at"`
 }
 
 type ApplyResult struct {
@@ -102,6 +111,8 @@ type ghRelease struct {
 	HTMLURL     string    `json:"html_url"`
 	Body        string    `json:"body"`
 	PublishedAt string    `json:"published_at"`
+	Draft       bool      `json:"draft"`
+	Prerelease  bool      `json:"prerelease"`
 	Assets      []ghAsset `json:"assets"`
 }
 
@@ -118,6 +129,7 @@ func (u *Updater) Check(ctx context.Context, forceRefresh bool) (*Status, error)
 		u.cacheMu.RLock()
 		if u.cachedStatus != nil && time.Since(u.cachedAt) < cacheTTL {
 			cp := *u.cachedStatus
+			cp.Releases = slices.Clone(u.cachedStatus.Releases)
 			u.cacheMu.RUnlock()
 			return &cp, nil
 		}
@@ -142,25 +154,74 @@ func (u *Updater) Check(ctx context.Context, forceRefresh bool) (*Status, error)
 		return status, nil
 	}
 
-	rel, err := u.fetchLatestRelease(ctx)
-	if err != nil {
-		if errors.Is(err, errNoReleasesPublished) {
+	var rel *ghRelease
+	var releaseEntries []ReleaseEntry
+
+	if recent, recentErr := u.fetchRecentReleases(ctx, 10); recentErr == nil {
+		if len(recent) == 0 {
 			status.CanSelfUpdate = false
 			status.UnsupportedReason = "No GitHub Releases published yet."
 			u.cacheMu.Lock()
 			cp := *status
+			cp.Releases = slices.Clone(status.Releases)
 			u.cachedStatus = &cp
 			u.cachedAt = time.Now()
 			u.cacheMu.Unlock()
 			return status, nil
 		}
-		return nil, err
+
+		bestIdx := 0
+		for i := 1; i < len(recent); i++ {
+			if CompareSemver(recent[bestIdx].TagName, recent[i].TagName) < 0 {
+				bestIdx = i
+			}
+		}
+		picked := recent[bestIdx]
+		rel = &picked
+
+		limit := min(len(recent), 10)
+		releaseEntries = make([]ReleaseEntry, 0, limit)
+		for i := range limit {
+			r := recent[i]
+			releaseEntries = append(releaseEntries, ReleaseEntry{
+				Version:     strings.TrimSpace(r.TagName),
+				URL:         r.HTMLURL,
+				Notes:       r.Body,
+				PublishedAt: r.PublishedAt,
+			})
+		}
+	} else {
+		var err error
+		rel, err = u.fetchLatestRelease(ctx)
+		if err != nil {
+			if errors.Is(err, errNoReleasesPublished) {
+				status.CanSelfUpdate = false
+				status.UnsupportedReason = "No GitHub Releases published yet."
+				u.cacheMu.Lock()
+				cp := *status
+				cp.Releases = slices.Clone(status.Releases)
+				u.cachedStatus = &cp
+				u.cachedAt = time.Now()
+				u.cacheMu.Unlock()
+				return status, nil
+			}
+			return nil, err
+		}
+		releaseEntries = []ReleaseEntry{
+			{
+				Version:     strings.TrimSpace(rel.TagName),
+				URL:         rel.HTMLURL,
+				Notes:       rel.Body,
+				PublishedAt: rel.PublishedAt,
+			},
+		}
 	}
 
 	status.LatestVersion = strings.TrimSpace(rel.TagName)
 	status.ReleaseURL = rel.HTMLURL
 	status.ReleaseNotes = rel.Body
 	status.PublishedAt = rel.PublishedAt
+	status.Releases = releaseEntries
 	status.UpdateAvailable = CompareSemver(cur, status.LatestVersion) < 0
 
 	expectedAsset := fmt.Sprintf("mysql-dumper-go_%s_%s_%s.tar.gz", status.LatestVersion, u.goos(), u.goarch())
@@ -202,6 +263,7 @@ func (u *Updater) Check(ctx context.Context, forceRefresh bool) (*Status, error)
 
 	u.cacheMu.Lock()
 	cp := *status
+	cp.Releases = slices.Clone(status.Releases)
 	u.cachedStatus = &cp
 	u.cachedAt = time.Now()
 	u.cacheMu.Unlock()
@@ -366,6 +428,52 @@ func (u *Updater) fetchLatestRelease(ctx context.Context) (*ghRelease, error) {
 		return nil, fmt.Errorf("decode GitHub release response: %w", err)
 	}
 	return &rel, nil
+}
+
+func (u *Updater) fetchRecentReleases(ctx context.Context, limit int) ([]ghRelease, error) {
+	base := strings.TrimRight(strings.TrimSpace(u.Config.APIBaseURL), "/")
+	if base == "" {
+		base = "https://api.github.com"
+	}
+	repo := strings.Trim(strings.TrimSpace(u.Config.GitHubRepo), "/")
+	if repo == "" {
+		repo = "shadowbane/mysql-dumper-go"
+	}
+
+	endpoint := fmt.Sprintf("%s/repos/%s/releases?per_page=%d", base, repo, limit)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "mysql-dumper-go/"+u.CurrentVersion)
+	if tok := strings.TrimSpace(u.Config.GitHubToken); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+
+	resp, err := u.httpClient().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GitHub API returned HTTP %d", resp.StatusCode)
+	}
+
+	var raw []ghRelease
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("decode GitHub releases response: %w", err)
+	}
+
+	published := make([]ghRelease, 0, len(raw))
+	for _, r := range raw {
+		if r.Draft || r.Prerelease || strings.TrimSpace(r.TagName) == "" {
+			continue
+		}
+		published = append(published, r)
+	}
+	return published, nil
 }
 
 func (u *Updater) fetchExpectedSHA256(ctx context.Context, rawURL, assetName string) (string, error) {

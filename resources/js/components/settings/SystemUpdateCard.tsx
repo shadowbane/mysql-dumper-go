@@ -15,8 +15,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Spinner } from '@/components/ui/spinner';
 import { apply as applySystemUpdate, show as showSystemUpdate } from '@/routes/system-update';
-import { type SystemUpdateStatus } from '@/types/system-update';
+import { type SystemReleaseEntry, type SystemUpdateStatus } from '@/types/system-update';
 import axios from 'axios';
+import { format, isValid, parseISO } from 'date-fns';
 import {
     ArrowUpCircle,
     CheckCircle2,
@@ -27,15 +28,20 @@ import {
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-const INLINE_TOKEN_RE = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s]+|\*\*[^*]+\*\*|`[^`]+`)/g;
+const INLINE_TOKEN_PATTERN =
+    '(\\[[^\\]]+\\]\\(https?:\\/\\/[^\\s)]+\\)|https?:\\/\\/[^\\s]+|\\*\\*[^*]+\\*\\*|`[^`]+`)';
 
-function renderInlineMarkdown(text: string): ReactNode[] {
+function renderInlineMarkdown(text: string, depth = 0): ReactNode[] {
+    if (depth > 4) {
+        return [text];
+    }
+
+    const tokenRe = new RegExp(INLINE_TOKEN_PATTERN, 'g');
     const parts: ReactNode[] = [];
     let lastIndex = 0;
     let match: RegExpExecArray | null;
-    INLINE_TOKEN_RE.lastIndex = 0;
 
-    while ((match = INLINE_TOKEN_RE.exec(text)) !== null) {
+    while ((match = tokenRe.exec(text)) !== null) {
         if (match.index > lastIndex) {
             parts.push(text.slice(lastIndex, match.index));
         }
@@ -54,12 +60,13 @@ function renderInlineMarkdown(text: string): ReactNode[] {
                     rel="noreferrer"
                     className="break-all text-primary underline underline-offset-2 hover:opacity-80"
                 >
-                    {label}
+                    {renderInlineMarkdown(label, depth + 1)}
                 </a>,
             );
         } else if (token.startsWith('http://') || token.startsWith('https://')) {
             const stripped = token.replace(/[.),;:!?]+$/, '');
             const trailing = token.slice(stripped.length);
+            const compareMatch = /^https:\/\/github\.com\/[^/]+\/[^/]+\/compare\/([^\s?#]+)/.exec(stripped);
             parts.push(
                 <a
                     key={key}
@@ -68,21 +75,21 @@ function renderInlineMarkdown(text: string): ReactNode[] {
                     rel="noreferrer"
                     className="break-all text-primary underline underline-offset-2 hover:opacity-80"
                 >
-                    {stripped}
+                    {compareMatch ? compareMatch[1] : stripped}
                 </a>,
             );
             if (trailing) parts.push(trailing);
         } else if (token.startsWith('**') && token.endsWith('**')) {
             parts.push(
                 <strong key={key} className="font-semibold text-foreground">
-                    {token.slice(2, -2)}
+                    {renderInlineMarkdown(token.slice(2, -2), depth + 1)}
                 </strong>,
             );
         } else if (token.startsWith('`') && token.endsWith('`')) {
             parts.push(
                 <code
                     key={key}
-                    className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground"
+                    className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em] font-normal text-foreground/90"
                 >
                     {token.slice(1, -1)}
                 </code>,
@@ -91,7 +98,7 @@ function renderInlineMarkdown(text: string): ReactNode[] {
             parts.push(token);
         }
 
-        lastIndex = INLINE_TOKEN_RE.lastIndex;
+        lastIndex = tokenRe.lastIndex;
     }
 
     if (lastIndex < text.length) {
@@ -100,54 +107,253 @@ function renderInlineMarkdown(text: string): ReactNode[] {
     return parts;
 }
 
-function ReleaseNotes({ notes }: { notes: string }) {
-    const lines = notes.replace(/\r\n/g, '\n').split('\n');
-    const blocks: ReactNode[] = [];
-    let listItems: ReactNode[] = [];
+function formatReleaseDate(iso?: string): string | null {
+    if (!iso) return null;
+    const parsed = parseISO(iso);
+    if (!isValid(parsed)) return null;
+    return format(parsed, 'MMM d, yyyy');
+}
 
-    const flushList = (keyPrefix: string) => {
-        if (listItems.length > 0) {
-            blocks.push(
-                <ul key={`ul-${keyPrefix}`} className="list-disc space-y-1 pl-5">
-                    {listItems}
-                </ul>,
-            );
-            listItems = [];
+function getCategoryBadgeClass(title: string): string {
+    const normalized = title.trim().toLowerCase();
+    if (normalized === 'added') {
+        return 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
+    }
+    if (normalized === 'fixed') {
+        return 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400';
+    }
+    if (normalized === 'changed') {
+        return 'border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-400';
+    }
+    if (normalized === 'removed') {
+        return 'border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-400';
+    }
+    if (normalized === 'security') {
+        return 'border-red-500/25 bg-red-500/10 text-red-700 dark:text-red-400';
+    }
+    if (normalized === 'deprecated') {
+        return 'border-zinc-500/25 bg-zinc-500/10 text-zinc-700 dark:text-zinc-400';
+    }
+    return 'border-border bg-muted text-muted-foreground';
+}
+
+function splitChangelogItem(text: string): { title?: string; description: string } {
+    const match = /^\*\*([^*]+?)(?::\*\*|\*\*\s*:)\s+([\s\S]+)$/.exec(text);
+    if (!match) {
+        return { description: text };
+    }
+    return {
+        title: match[1].trim(),
+        description: match[2].trim(),
+    };
+}
+
+interface ParsedChangelogItem {
+    text: string;
+    children: string[];
+}
+
+interface ParsedChangelogSection {
+    heading?: string;
+    items: ParsedChangelogItem[];
+    paragraphs: string[];
+}
+
+function parseChangelogSections(notes: string): ParsedChangelogSection[] {
+    const lines = notes.replace(/\r\n/g, '\n').split('\n');
+    const sections: ParsedChangelogSection[] = [];
+    let current: ParsedChangelogSection = { items: [], paragraphs: [] };
+
+    const pushCurrent = () => {
+        if (current.heading || current.items.length > 0 || current.paragraphs.length > 0) {
+            sections.push(current);
         }
     };
 
-    lines.forEach((rawLine, idx) => {
-        const line = rawLine.trim();
-        if (!line) {
-            flushList(String(idx));
-            return;
+    for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+            continue;
         }
-        if (line.startsWith('### ')) {
-            flushList(String(idx));
-            blocks.push(
-                <h4 key={`h4-${idx}`} className="pt-1 font-semibold text-foreground">
-                    {renderInlineMarkdown(line.slice(4))}
-                </h4>,
-            );
-        } else if (line.startsWith('## ')) {
-            flushList(String(idx));
-            blocks.push(
-                <h3 key={`h3-${idx}`} className="pt-1 text-sm font-semibold text-foreground">
-                    {renderInlineMarkdown(line.slice(3))}
-                </h3>,
-            );
-        } else if (line.startsWith('- ') || line.startsWith('* ')) {
-            listItems.push(<li key={`li-${idx}`}>{renderInlineMarkdown(line.slice(2))}</li>);
-        } else {
-            flushList(String(idx));
-            blocks.push(<p key={`p-${idx}`}>{renderInlineMarkdown(line)}</p>);
+        if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
+            pushCurrent();
+            const heading = trimmed.startsWith('### ') ? trimmed.slice(4) : trimmed.slice(3);
+            current = { heading: heading.trim(), items: [], paragraphs: [] };
+            continue;
         }
-    });
-    flushList('end');
+        const indentedBulletMatch = /^\s{2,}[-*]\s+(.+)$/.exec(rawLine);
+        if (indentedBulletMatch && current.items.length > 0) {
+            current.items[current.items.length - 1].children.push(indentedBulletMatch[1].trim());
+            continue;
+        }
+        if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+            current.items.push({ text: trimmed.slice(2).trim(), children: [] });
+            continue;
+        }
+        current.paragraphs.push(trimmed);
+    }
+    pushCurrent();
+    return sections;
+}
+
+function ChangelogEntryBody({ notes }: { notes?: string }) {
+    if (!notes || !notes.trim()) {
+        return <p className="text-xs italic text-muted-foreground">No release notes provided.</p>;
+    }
+
+    const sections = parseChangelogSections(notes);
+    if (sections.length === 0) {
+        return <p className="text-xs italic text-muted-foreground">No release notes provided.</p>;
+    }
 
     return (
-        <div className="mt-2 max-h-64 space-y-2 overflow-auto rounded-md border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-            {blocks}
+        <div className="space-y-4">
+            {sections.map((section, sIdx) => (
+                <div key={`sec-${sIdx}`} className="space-y-2.5">
+                    {section.heading && (
+                        <div>
+                            <span
+                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${getCategoryBadgeClass(section.heading)}`}
+                            >
+                                {section.heading}
+                            </span>
+                        </div>
+                    )}
+
+                    {section.items.length > 0 && (
+                        <ul className="space-y-3">
+                            {section.items.map((item, iIdx) => {
+                                const parsed = splitChangelogItem(item.text);
+                                return (
+                                    <li key={`item-${sIdx}-${iIdx}`} className="relative pl-4">
+                                        <span
+                                            aria-hidden="true"
+                                            className="absolute top-2 left-0 h-1.5 w-1.5 rounded-full bg-muted-foreground/50"
+                                        />
+                                        {parsed.title ? (
+                                            <div>
+                                                <div className="text-[13px] font-medium leading-snug text-foreground">
+                                                    {renderInlineMarkdown(parsed.title)}
+                                                </div>
+                                                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                                                    {renderInlineMarkdown(parsed.description)}
+                                                </p>
+                                            </div>
+                                        ) : (
+                                            <div className="text-xs leading-relaxed text-muted-foreground">
+                                                {renderInlineMarkdown(parsed.description)}
+                                            </div>
+                                        )}
+                                        {item.children.length > 0 && (
+                                            <ul className="mt-1.5 space-y-1 border-l border-border/70 pl-3">
+                                                {item.children.map((child, cIdx) => (
+                                                    <li
+                                                        key={`child-${sIdx}-${iIdx}-${cIdx}`}
+                                                        className="text-xs leading-relaxed text-muted-foreground"
+                                                    >
+                                                        {renderInlineMarkdown(child)}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+
+                    {section.paragraphs.map((para, pIdx) => (
+                        <p
+                            key={`para-${sIdx}-${pIdx}`}
+                            className="text-xs leading-relaxed text-muted-foreground"
+                        >
+                            {renderInlineMarkdown(para)}
+                        </p>
+                    ))}
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function ChangelogTimeline({
+    releases,
+    currentVersion,
+    latestVersion,
+}: {
+    releases: SystemReleaseEntry[];
+    currentVersion: string;
+    latestVersion: string;
+}) {
+    return (
+        <div className="mt-2 max-h-[28rem] overflow-y-auto rounded-lg border bg-card p-4">
+            <div className="space-y-6">
+                {releases.map((entry, idx) => {
+                    const isLatest = entry.version === latestVersion;
+                    const isInstalled =
+                        Boolean(currentVersion) && entry.version === currentVersion;
+                    const dateLabel = formatReleaseDate(entry.published_at);
+                    const hasMore = idx < releases.length - 1;
+
+                    return (
+                        <div key={entry.version} className="relative pl-6">
+                            {hasMore && (
+                                <span
+                                    aria-hidden="true"
+                                    className="absolute top-3.5 -bottom-6 left-[5px] w-px bg-border"
+                                />
+                            )}
+                            <span
+                                aria-hidden="true"
+                                className={`absolute top-1.5 left-0 h-2.5 w-2.5 rounded-full ${
+                                    isLatest
+                                        ? 'bg-primary ring-4 ring-primary/15'
+                                        : 'border-2 border-muted-foreground/40 bg-card'
+                                }`}
+                            />
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-mono text-sm font-semibold text-foreground">
+                                        {entry.version}
+                                    </span>
+                                    {isLatest && (
+                                        <Badge variant="default" className="h-5 px-1.5 text-[10px]">
+                                            Latest
+                                        </Badge>
+                                    )}
+                                    {isInstalled && (
+                                        <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                                            Installed
+                                        </Badge>
+                                    )}
+                                    {dateLabel && (
+                                        <span className="text-xs text-muted-foreground">
+                                            {dateLabel}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {entry.url && (
+                                    <a
+                                        href={entry.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                                    >
+                                        View on GitHub
+                                        <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                )}
+                            </div>
+
+                            <div className="border-t border-border/60 pt-3">
+                                <ChangelogEntryBody notes={entry.notes} />
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
         </div>
     );
 }
@@ -261,9 +467,9 @@ export function SystemUpdateCard() {
                     <CardTitle className="flex items-center gap-2 text-base">
                         <ArrowUpCircle className="h-4 w-4 text-muted-foreground" />
                         System Update
-                        {status && !status.enabled && (
+                        {status && (!status.enabled || !status.can_self_update) && (
                             <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
-                                Disabled
+                                {status.enabled ? 'Auto-update disabled' : 'Disabled'}
                             </Badge>
                         )}
                     </CardTitle>
@@ -294,50 +500,57 @@ export function SystemUpdateCard() {
                         Check for updates
                     </Button>
 
-                    {status?.update_available && status?.can_self_update && (
-                        <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    disabled={updating || restarting}
-                                >
-                                    {updating || restarting ? (
-                                        <Spinner className="mr-1.5" />
-                                    ) : (
-                                        <ArrowUpCircle className="mr-1.5 h-3.5 w-3.5" />
-                                    )}
-                                    {restarting
-                                        ? 'Restarting...'
-                                        : updating
-                                          ? 'Updating...'
-                                          : `Update to ${status.latest_version}`}
-                                </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                                <AlertDialogHeader>
-                                    <AlertDialogTitle>
-                                        Update to {status.latest_version}?
-                                    </AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                        This will download{' '}
-                                        <span className="font-mono">{status.asset_name}</span>
-                                        {status.asset_size
-                                            ? ` (${formatBytes(status.asset_size)})`
-                                            : ''}
-                                        , verify its SHA-256 checksum, run database migrations,
-                                        replace the running binary, and restart the application.
-                                    </AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => void handleApplyUpdate()}>
-                                        Update & Restart
-                                    </AlertDialogAction>
-                                </AlertDialogFooter>
-                            </AlertDialogContent>
-                        </AlertDialog>
-                    )}
+                    {status?.update_available &&
+                        (status.can_self_update ? (
+                            <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        disabled={updating || restarting}
+                                    >
+                                        {updating || restarting ? (
+                                            <Spinner className="mr-1.5" />
+                                        ) : (
+                                            <ArrowUpCircle className="mr-1.5 h-3.5 w-3.5" />
+                                        )}
+                                        {restarting
+                                            ? 'Restarting...'
+                                            : updating
+                                              ? 'Updating...'
+                                              : `Update to ${status.latest_version}`}
+                                    </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                        <AlertDialogTitle>
+                                            Update to {status.latest_version}?
+                                        </AlertDialogTitle>
+                                        <AlertDialogDescription>
+                                            This will download{' '}
+                                            <span className="font-mono">{status.asset_name}</span>
+                                            {status.asset_size
+                                                ? ` (${formatBytes(status.asset_size)})`
+                                                : ''}
+                                            , verify its SHA-256 checksum, run database
+                                            migrations, replace the running binary, and restart
+                                            the application.
+                                        </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                        <AlertDialogAction onClick={() => void handleApplyUpdate()}>
+                                            Update & Restart
+                                        </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
+                        ) : (
+                            <Button type="button" size="sm" disabled title={status.unsupported_reason}>
+                                <ArrowUpCircle className="mr-1.5 h-3.5 w-3.5" />
+                                {`Update to ${status.latest_version}`}
+                            </Button>
+                        ))}
                 </div>
             </CardHeader>
 
@@ -405,26 +618,53 @@ export function SystemUpdateCard() {
                             </div>
                         )}
 
-                        {status.release_notes && (
-                            <Collapsible open={notesOpen} onOpenChange={setNotesOpen}>
-                                <CollapsibleTrigger asChild>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-7 px-2 text-xs text-muted-foreground"
-                                    >
-                                        <ChevronDown
-                                            className={`mr-1 h-3.5 w-3.5 transition-transform ${notesOpen ? 'rotate-180' : ''}`}
+                        {(() => {
+                            const releases: SystemReleaseEntry[] =
+                                status.releases && status.releases.length > 0
+                                    ? status.releases
+                                    : status.release_notes
+                                      ? [
+                                            {
+                                                version: status.latest_version,
+                                                url: status.release_url,
+                                                notes: status.release_notes,
+                                                published_at: status.published_at,
+                                            },
+                                        ]
+                                      : [];
+
+                            if (releases.length === 0) return null;
+
+                            const countSuffix =
+                                releases.length > 1 ? ` (${releases.length})` : '';
+
+                            return (
+                                <Collapsible open={notesOpen} onOpenChange={setNotesOpen}>
+                                    <CollapsibleTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-7 px-2 text-xs text-muted-foreground"
+                                        >
+                                            <ChevronDown
+                                                className={`mr-1 h-3.5 w-3.5 transition-transform ${notesOpen ? 'rotate-180' : ''}`}
+                                            />
+                                            {notesOpen
+                                                ? `Hide changelog${countSuffix}`
+                                                : `Show changelog${countSuffix}`}
+                                        </Button>
+                                    </CollapsibleTrigger>
+                                    <CollapsibleContent>
+                                        <ChangelogTimeline
+                                            releases={releases}
+                                            currentVersion={status.current_version}
+                                            latestVersion={status.latest_version}
                                         />
-                                        {notesOpen ? 'Hide release notes' : 'Show release notes'}
-                                    </Button>
-                                </CollapsibleTrigger>
-                                <CollapsibleContent>
-                                    <ReleaseNotes notes={status.release_notes} />
-                                </CollapsibleContent>
-                            </Collapsible>
-                        )}
+                                    </CollapsibleContent>
+                                </Collapsible>
+                            );
+                        })()}
                     </>
                 ) : null}
             </CardContent>
