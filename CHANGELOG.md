@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-29
+
+### Fixed
+
+- **Docker Overlayfs `EXDEV` Self-Update Swap (`services/updater/updater.go`):** Added `moveDir` (`copyDir` + `os.RemoveAll` fallback when `os.Rename` returns `EXDEV` / `invalid cross-device link` on Docker `overlayfs` lower-layer directories in `swapBuildDir`) and added an `EXDEV` `os.Remove` + `copyFile` fallback with `.bak` rollback when replacing the running executable, along with regression test `TestSwapBuildDirHandlesOverlayfsEXDEV`.
+
 ## [2.5.0] - 2026-12-29
 
 ### Added
@@ -107,7 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.0...HEAD
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.2.0...v2.3.0

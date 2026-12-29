@@ -30,7 +30,10 @@ const (
 	maxArchiveSize = 512 << 20 // 512 MiB safety cap
 )
 
-var errNoReleasesPublished = errors.New("no releases published")
+var (
+	errNoReleasesPublished = errors.New("no releases published")
+	renamePath             = os.Rename
+)
 
 type Status struct {
 	Enabled           bool   `json:"enabled"`
@@ -293,8 +296,15 @@ func (u *Updater) Apply(ctx context.Context) (*ApplyResult, error) {
 	// Backup current binary and atomically replace it.
 	bakPath := execPath + ".bak"
 	_ = copyFile(execPath, bakPath, 0o755)
-	if err := os.Rename(newBin, execPath); err != nil {
-		return nil, fmt.Errorf("replace executable: %w", err)
+	if err := renamePath(newBin, execPath); err != nil {
+		if !errors.Is(err, syscall.EXDEV) {
+			return nil, fmt.Errorf("replace executable: %w", err)
+		}
+		_ = os.Remove(execPath)
+		if copyErr := copyFile(newBin, execPath, 0o755); copyErr != nil {
+			_ = copyFile(bakPath, execPath, 0o755)
+			return nil, fmt.Errorf("replace executable: %w", copyErr)
+		}
 	}
 
 	u.cacheMu.Lock()
@@ -496,6 +506,16 @@ func extractTarGzSafe(archivePath, dstDir string) error {
 	return nil
 }
 
+func moveDir(src, dst string) error {
+	if err := renamePath(src, dst); err == nil {
+		return nil
+	}
+	if err := copyDir(src, dst); err != nil {
+		return err
+	}
+	return os.RemoveAll(src)
+}
+
 func swapBuildDir(publicDir, newBuildSrc string) error {
 	if err := os.MkdirAll(publicDir, 0o755); err != nil {
 		return err
@@ -507,24 +527,22 @@ func swapBuildDir(publicDir, newBuildSrc string) error {
 	_ = os.RemoveAll(staged)
 	_ = os.RemoveAll(backup)
 
-	if err := os.Rename(newBuildSrc, staged); err != nil {
-		if err := copyDir(newBuildSrc, staged); err != nil {
-			return err
-		}
+	if err := moveDir(newBuildSrc, staged); err != nil {
+		return err
 	}
 
 	hadExisting := false
 	if _, err := os.Stat(dst); err == nil {
 		hadExisting = true
-		if err := os.Rename(dst, backup); err != nil {
+		if err := moveDir(dst, backup); err != nil {
 			_ = os.RemoveAll(staged)
 			return err
 		}
 	}
 
-	if err := os.Rename(staged, dst); err != nil {
+	if err := moveDir(staged, dst); err != nil {
 		if hadExisting {
-			_ = os.Rename(backup, dst)
+			_ = moveDir(backup, dst)
 		}
 		_ = os.RemoveAll(staged)
 		return err
