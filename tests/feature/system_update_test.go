@@ -18,7 +18,9 @@ import (
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 
+	"app/models"
 	"app/services"
 	"app/services/backupconfig"
 	"app/services/updater"
@@ -113,6 +115,11 @@ func TestSystemUpdateEndpointsAndAuthorization(t *testing.T) {
 	gotBin, _ := os.ReadFile(execPath)
 	if string(gotBin) != "v2.4.0-bin" {
 		t.Fatalf("expected updated binary, got %q", string(gotBin))
+	}
+
+	logs, err := model.Query[models.ActivityLog]().WhereEq("event", "updated_binary").Get(ctx)
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("expected 1 updated_binary audit log, got %d (err=%v)", len(logs), err)
 	}
 }
 

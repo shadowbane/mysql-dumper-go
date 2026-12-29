@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services/activitylog"
 )
 
 type ProfileForm struct {
@@ -68,6 +69,14 @@ func UpdateProfile(r *web.Request) *web.Response {
 		slog.ErrorContext(r, "failed to update profile", "user_id", user.ID, "error", err)
 		return web.Back().With("error", "Failed to update profile. Please try again.")
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "account",
+		Event:       "profile_updated",
+		Description: "Updated account profile",
+		SubjectType: "User",
+		SubjectID:   user.AuthIdentifier(),
+		Properties:  map[string]any{"name": user.Name},
+	})
 	return web.Back().With("success", "Profile updated successfully.")
 }
 
@@ -78,6 +87,16 @@ func DeleteAccount(r *web.Request) *web.Response {
 	}
 	if err := model.Delete(r, user); err != nil {
 		return web.Fail(err)
+	}
+	if user != nil {
+		activitylog.Record(r, activitylog.Entry{
+			LogName:     "account",
+			Event:       "account_deleted",
+			Description: "Deleted own account " + user.Email,
+			SubjectType: "User",
+			SubjectID:   user.AuthIdentifier(),
+			Causer:      user,
+		})
 	}
 	return web.Redirect("/login").With("success", "Account deleted.")
 }
@@ -107,6 +126,13 @@ func UpdatePassword(r *web.Request) *web.Response {
 	if err := model.Save(r, user); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "account",
+		Event:       "password_updated",
+		Description: "Updated account password",
+		SubjectType: "User",
+		SubjectID:   user.AuthIdentifier(),
+	})
 	return web.Back().With("success", "Password updated successfully.")
 }
 

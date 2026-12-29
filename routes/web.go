@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/adminsettings"
+	"app/handlers/auditlogs"
 	authhandler "app/handlers/auth"
 	"app/handlers/backuplogs"
 	"app/handlers/dashboard"
@@ -132,6 +133,9 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Patch("/settings/{setting}", adminsettings.Update)
 		g.Get("/system/update", systemupdate.Show).Name("system.update.show")
 		g.Post("/system/update", systemupdate.Store).Name("system.update.apply")
+
+		// Audit Logs
+		g.Get("/audit-logs", auditlogs.Index).Name("audit-logs.index")
 
 		// Queue Status & Worker Control
 		g.Get("/queue", queuemonitor.Index).Name("queue.index")

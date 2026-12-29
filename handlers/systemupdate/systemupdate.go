@@ -1,6 +1,7 @@
 package systemupdate
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"app/policies"
 	"app/services"
+	"app/services/activitylog"
 	"app/services/updater"
 )
 
@@ -62,6 +64,16 @@ func Store(r *web.Request) *web.Response {
 			"message": err.Error(),
 		}).WithStatus(http.StatusUnprocessableEntity)
 	}
+
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "system",
+		Event:       "updated_binary",
+		Description: fmt.Sprintf("Updated application from %s to %s", res.FromVersion, res.ToVersion),
+		Properties: map[string]any{
+			"from_version": res.FromVersion,
+			"to_version":   res.ToVersion,
+		},
+	})
 
 	return web.JSON(res)
 }

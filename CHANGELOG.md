@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-29
+
+### Added
+
+- **Spatie-Style Audit Logs (`activity_log`, `/audit-logs`):** Added additive migration `2026_12_29_000007_create_activity_log_and_user_last_login` creating `activity_log` with string `subject_id`/`causer_id` (supporting int, ULID, and UUID identifiers), IP resolution (`Cf-Connecting-IP` / `r.IP()`), parsed `browser_detail`, automatic secret key redaction (`[REDACTED]`), and `impersonator_admin_id` attribution. Instrumented auth, users, data sources, schedules, destinations, backup logs, settings, menu items, queue/workflow actions, account settings, passkeys, and self-updates, with an admin **Audit Logs** DataTable page (`/audit-logs`), detail modal, sidebar menu seeder entry, and per-user deep-links from `/user`.
+- **Per-User `last_login_at` & `last_active_at`:** Added nullable `last_login_at` (updated on email-code and passkey login events) and `last_active_at` (automatically updated by activity logs for the real acting user, ignoring admin impersonation) on `users`, displayed and sortable in `/user` and shown on `/user/{user}/edit`.
+
+### Fixed
+
+- **Release Notes Markdown & Clickable Links (`SystemUpdateCard.tsx`, `.github/workflows/release-ecr.yml`):** Rendered GitHub release notes with clickable links, bold, inline code, headings, and lists instead of raw plaintext, and populated GitHub Releases directly from `CHANGELOG.md`.
+- **DataTable Multi-Select Combobox & Select Popovers:** Fixed multi-select `ComboboxFilter` URL parsing in `data-table-server-side.tsx` (preventing duplicate comma-joined query params such as `user=1,2,2`), widened/aligned multi-select `SelectFilter` popovers, and ensured the Audit Logs user ribbon clears properly when resetting filters.
+
 ## [2.4.0] - 2026-12-29
 
 ### Added
@@ -95,7 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.4.0...HEAD
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.1.0...v2.2.0

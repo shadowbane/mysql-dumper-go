@@ -300,3 +300,53 @@ func createPasswordlessAndPasskeysTables(ctx context.Context) error {
 
 	return nil
 }
+
+func createActivityLogAndUserLastLogin(ctx context.Context) error {
+	if exists, err := schema.HasTable(ctx, "activity_log"); err != nil {
+		return err
+	} else if !exists {
+		if err := schema.Create(ctx, "activity_log", func(table *schema.Blueprint) {
+			table.ID()
+			table.String("log_name").Length(100).Nullable().Index()
+			table.Text("description")
+			table.String("event").Length(64).Nullable().Index()
+			table.String("subject_type").Length(120).Nullable()
+			table.String("subject_id").Length(36).Nullable()
+			table.String("causer_type").Length(120).Nullable()
+			table.String("causer_id").Length(36).Nullable()
+			table.String("ip").Length(45).Nullable()
+			table.JSON("browser_detail").Nullable()
+			table.JSON("properties").Nullable()
+			table.String("batch_uuid").Length(36).Nullable().Index()
+			table.Timestamps()
+
+			table.Index("subject_type", "subject_id")
+			table.Index("causer_type", "causer_id")
+			table.Index("created_at")
+		}); err != nil {
+			return err
+		}
+	}
+
+	if has, err := schema.HasColumn(ctx, "users", "last_login_at"); err != nil {
+		return err
+	} else if !has {
+		if err := schema.Alter(ctx, "users", func(table *schema.Blueprint) {
+			table.Timestamp("last_login_at").Nullable().Index()
+		}); err != nil {
+			return err
+		}
+	}
+
+	if has, err := schema.HasColumn(ctx, "users", "last_active_at"); err != nil {
+		return err
+	} else if !has {
+		if err := schema.Alter(ctx, "users", func(table *schema.Blueprint) {
+			table.Timestamp("last_active_at").Nullable().Index()
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

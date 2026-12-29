@@ -77,6 +77,7 @@ func seedMenuItems(ctx context.Context) error {
 		{name: "Roles", grouping: "Administration", link: "/role", icon: "Shield", adminRoute: true, roleIDs: []int64{adminRole.ID}},
 		{name: "Menu Items", grouping: "Administration", link: "/menu-item", icon: "ListTree", adminRoute: true, roleIDs: []int64{adminRole.ID}},
 		{name: "Queue", grouping: "Administration", link: "/queue", icon: "Activity", adminRoute: true, roleIDs: []int64{adminRole.ID}},
+		{name: "Audit Logs", grouping: "Administration", link: "/audit-logs", icon: "ScrollText", adminRoute: true, roleIDs: []int64{adminRole.ID}},
 		{name: "Settings", grouping: "Administration", link: "/settings", icon: "Settings", adminRoute: true, roleIDs: []int64{adminRole.ID}},
 	}
 

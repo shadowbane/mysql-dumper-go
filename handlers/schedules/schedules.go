@@ -18,6 +18,7 @@ import (
 	"app/handlers/paginate"
 	"app/models"
 	"app/policies"
+	"app/services/activitylog"
 )
 
 type ScheduleForm struct {
@@ -168,6 +169,14 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "schedule",
+		Event:       "created",
+		Description: "Created schedule " + sched.Name,
+		SubjectType: "Schedule",
+		SubjectID:   sched.ID,
+		Properties:  map[string]any{"name": sched.Name, "is_active": sched.IsActive, "data_source_ids": form.DataSourceIDs},
+	})
 	return web.Redirect("/schedules").With("success", "Schedule created successfully.")
 }
 
@@ -254,6 +263,14 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "schedule",
+		Event:       "updated",
+		Description: "Updated schedule " + sched.Name,
+		SubjectType: "Schedule",
+		SubjectID:   sched.ID,
+		Properties:  map[string]any{"name": sched.Name, "is_active": sched.IsActive, "data_source_ids": form.DataSourceIDs},
+	})
 	return web.Redirect("/schedules").With("success", "Schedule updated successfully.")
 }
 
@@ -269,6 +286,14 @@ func Destroy(r *web.Request) *web.Response {
 		slog.ErrorContext(r, "failed to delete schedule", "schedule_id", sched.ID, "error", err)
 		return web.Redirect("/schedules").With("warning", "This schedule cannot be deleted because it is still referenced by existing records.")
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "schedule",
+		Event:       "deleted",
+		Description: "Deleted schedule " + sched.Name,
+		SubjectType: "Schedule",
+		SubjectID:   sched.ID,
+		Properties:  map[string]any{"name": sched.Name},
+	})
 	return web.Redirect("/schedules").With("success", "Schedule deleted successfully.")
 }
 

@@ -96,6 +96,8 @@ export interface User extends BaseModel {
     email: string;
     avatar?: string;
     email_verified_at: string | null;
+    last_login_at?: string | null;
+    last_active_at?: string | null;
     is_administrator?: boolean;
     can_lock_backup?: boolean;
     can_unlock_backup?: boolean;

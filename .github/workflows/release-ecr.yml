@@ -175,8 +175,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          awk -v ver="${VER}" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > dist/release-notes.md
+
+          PREV_TAG="$(git tag --sort=-v:refname | grep -E '^v[0-9]+' | grep -Fxv "${TAG}" | head -n 1 || true)"
+          if [ -s dist/release-notes.md ] && [ -n "${PREV_TAG}" ]; then
+            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "${GITHUB_REPOSITORY}" "${PREV_TAG}" "${TAG}" >> dist/release-notes.md
+          fi
+
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" dist/mysql-dumper-go_*.tar.gz dist/checksums.txt --clobber
+            if [ -s dist/release-notes.md ]; then
+              gh release edit "${TAG}" --notes-file dist/release-notes.md
+            fi
+          elif [ -s dist/release-notes.md ]; then
+            gh release create "${TAG}" dist/mysql-dumper-go_*.tar.gz dist/checksums.txt \
+              --title "${TAG}" \
+              --notes-file dist/release-notes.md
           else
             gh release create "${TAG}" dist/mysql-dumper-go_*.tar.gz dist/checksums.txt \
               --title "${TAG}" \

@@ -22,6 +22,7 @@ import (
 	"app/handlers/paginate"
 	"app/models"
 	"app/policies"
+	"app/services/activitylog"
 )
 
 type StoreForm struct {
@@ -86,7 +87,7 @@ func Index(r *web.Request) *web.Response {
 			if len(uids) == 0 {
 				roles, _ := model.Query[models.Role]().OrderBy("name").Get(r)
 				return inertia.Render("admin/users/index", inertia.Props{
-					"users": paginate.Build(r, []models.User{}, 0, page, perPage),
+					"users":    paginate.Build(r, []models.User{}, 0, page, perPage),
 					"allRoles": roles,
 					"permissions": map[string]bool{
 						"create": true, "read": true, "update": true, "delete": true,
@@ -102,7 +103,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	switch sortBy {
-	case "email", "created_at":
+	case "email", "created_at", "last_login_at", "last_active_at":
 	default:
 		sortBy = "name"
 	}
@@ -188,6 +189,18 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "user",
+		Event:       "created",
+		Description: "Created user " + u.Email,
+		SubjectType: "User",
+		SubjectID:   u.AuthIdentifier(),
+		Properties: map[string]any{
+			"name":  u.Name,
+			"email": u.Email,
+			"roles": form.Roles,
+		},
+	})
 	return web.Redirect("/user").With("success", "User created successfully.")
 }
 
@@ -238,6 +251,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	oldName := u.Name
 	now := time.Now().UTC()
 	u.Name = strings.TrimSpace(form.Name)
 	if form.Password != "" {
@@ -245,13 +259,13 @@ func Update(r *web.Request) *web.Response {
 			return web.Back().WithError("password", "Password must be at least 8 characters.")
 		}
 		rawPassword := strings.TrimSpace(form.Password)
-	if rawPassword == "" {
-		// Passwordless accounts receive a random unguessable placeholder hash.
-		var buf [32]byte
-		_, _ = rand.Read(buf[:])
-		rawPassword = hex.EncodeToString(buf[:])
-	}
-	hashed, err := hash.Make(r, rawPassword)
+		if rawPassword == "" {
+			// Passwordless accounts receive a random unguessable placeholder hash.
+			var buf [32]byte
+			_, _ = rand.Read(buf[:])
+			rawPassword = hex.EncodeToString(buf[:])
+		}
+		hashed, err := hash.Make(r, rawPassword)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -271,6 +285,18 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "user",
+		Event:       "updated",
+		Description: "Updated user " + u.Email,
+		SubjectType: "User",
+		SubjectID:   u.AuthIdentifier(),
+		Properties: map[string]any{
+			"old":          map[string]any{"name": oldName},
+			"attributes":   map[string]any{"name": u.Name, "roles": form.Roles},
+			"data_sources": form.DataSources,
+		},
+	})
 	return web.Redirect("/user").With("success", "User updated successfully.")
 }
 
@@ -289,6 +315,14 @@ func Destroy(r *web.Request) *web.Response {
 	if err := model.Delete(r, &u); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "user",
+		Event:       "deleted",
+		Description: "Deleted user " + u.Email,
+		SubjectType: "User",
+		SubjectID:   u.AuthIdentifier(),
+		Properties:  map[string]any{"name": u.Name, "email": u.Email},
+	})
 	return web.Redirect("/user").With("success", "User deleted successfully.")
 }
 
@@ -309,6 +343,16 @@ func Impersonate(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "auth",
+		Event:       "impersonated",
+		Description: "Started impersonating " + target.Email,
+		SubjectType: "User",
+		SubjectID:   target.AuthIdentifier(),
+		Causer:      current,
+		Properties:  map[string]any{"target_email": target.Email},
+	})
+
 	if existing, ok := r.Session().Get(authhandler.SessionImpersonatorID).(string); !ok || existing == "" {
 		r.Session().Put(authhandler.SessionImpersonatorID, strconv.FormatInt(current.ID, 10))
 	}
@@ -319,6 +363,7 @@ func Impersonate(r *web.Request) *web.Response {
 }
 
 func StopImpersonate(r *web.Request) *web.Response {
+	impersonated, _ := models.CurrentUser(r)
 	raw, ok := r.Session().Get(authhandler.SessionImpersonatorID).(string)
 	if !ok || raw == "" {
 		return web.Redirect("/dashboard")
@@ -335,6 +380,21 @@ func StopImpersonate(r *web.Request) *web.Response {
 	if err := auth.Login(r, &admin, false); err != nil {
 		return web.Fail(err)
 	}
+	var subjectID string
+	var targetEmail string
+	if impersonated != nil {
+		subjectID = impersonated.AuthIdentifier()
+		targetEmail = impersonated.Email
+	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "auth",
+		Event:       "impersonation_stopped",
+		Description: "Stopped impersonating " + targetEmail,
+		SubjectType: "User",
+		SubjectID:   subjectID,
+		Causer:      &admin,
+		Properties:  map[string]any{"target_email": targetEmail},
+	})
 	return web.Redirect("/user").With("success", "Stopped impersonating user.")
 }
 

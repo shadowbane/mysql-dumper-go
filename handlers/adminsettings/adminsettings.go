@@ -18,6 +18,7 @@ import (
 	"app/models"
 	"app/policies"
 	"app/services"
+	"app/services/activitylog"
 	settingsvc "app/services/settings"
 )
 
@@ -220,6 +221,20 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	settingsvc.Invalidate(r)
+	var loggedVal any
+	if def.Type == "secret" {
+		loggedVal = "[REDACTED]"
+	} else if setting.Value != nil {
+		loggedVal = *setting.Value
+	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "setting",
+		Event:       "updated",
+		Description: "Updated setting " + setting.Key,
+		SubjectType: "Setting",
+		SubjectID:   strconv.FormatInt(setting.ID, 10),
+		Properties:  map[string]any{"key": setting.Key, "value": loggedVal},
+	})
 	return web.Redirect("/settings").With("success", "Setting updated successfully.")
 }
 

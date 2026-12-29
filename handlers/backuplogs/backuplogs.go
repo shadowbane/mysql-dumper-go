@@ -18,6 +18,7 @@ import (
 	"app/models"
 	"app/policies"
 	"app/services"
+	"app/services/activitylog"
 	"app/services/destinations"
 	"app/workflows"
 )
@@ -254,9 +255,21 @@ func Lock(r *web.Request) *web.Response {
 	}
 
 	msg := "Backup unlocked successfully."
+	eventName := "unlocked"
+	desc := "Unlocked backup log " + logRec.ID
 	if form.Locked {
 		msg = "Backup locked successfully."
+		eventName = "locked"
+		desc = "Locked backup log " + logRec.ID
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "backup_log",
+		Event:       eventName,
+		Description: desc,
+		SubjectType: "BackupLog",
+		SubjectID:   logRec.ID,
+		Properties:  map[string]any{"locked": form.Locked},
+	})
 	return web.Redirect("/backup-logs/"+logRec.ID).With("success", msg)
 }
 
@@ -272,6 +285,14 @@ func Retry(r *web.Request) *web.Response {
 	if runID := logRec.WorkflowRunID(); runID != "" {
 		retried, err := workflow.Retry(r, workflow.RunID(runID))
 		if err == nil && retried {
+			activitylog.Record(r, activitylog.Entry{
+				LogName:     "backup_log",
+				Event:       "retried",
+				Description: "Resumed backup workflow for " + logRec.ID,
+				SubjectType: "BackupLog",
+				SubjectID:   logRec.ID,
+				Properties:  map[string]any{"workflow_run_id": runID},
+			})
 			return web.Back().With("success", "Backup workflow resumed from the failed step.")
 		}
 	}
@@ -304,6 +325,14 @@ func Retry(r *web.Request) *web.Response {
 	if _, err := workflow.StartOnce(r, "backup:"+fresh.ID, workflows.RunBackup{BackupLogID: fresh.ID}); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "backup_log",
+		Event:       "retried",
+		Description: "Started retry backup " + fresh.ID + " for " + logRec.ID,
+		SubjectType: "BackupLog",
+		SubjectID:   fresh.ID,
+		Properties:  map[string]any{"retry_of": logRec.ID},
+	})
 	return web.Redirect("/backup-logs/"+fresh.ID).With("success", "New backup workflow started.")
 }
 
@@ -333,6 +362,14 @@ func DownloadFile(r *web.Request) *web.Response {
 	if !destinations.CanDownload(dest) {
 		return web.Abort(http.StatusForbidden)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "backup_log",
+		Event:       "downloaded",
+		Description: "Downloaded backup file " + file.Filename,
+		SubjectType: "BackupLog",
+		SubjectID:   logRec.ID,
+		Properties:  map[string]any{"file_id": file.ID, "filename": file.Filename, "disk": file.Disk},
+	})
 	return dest.Download(r, &file)
 }
 
@@ -365,6 +402,14 @@ func DeleteFile(r *web.Request) *web.Response {
 	if err := dest.DeleteFile(r, &file); err != nil {
 		return web.Redirect("/backup-logs/"+logRec.ID).With("error", "Failed to delete file: "+err.Error())
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "backup_log",
+		Event:       "deleted",
+		Description: "Deleted backup file " + file.Filename,
+		SubjectType: "BackupLog",
+		SubjectID:   logRec.ID,
+		Properties:  map[string]any{"file_id": file.ID, "filename": file.Filename, "disk": file.Disk},
+	})
 	return web.Redirect("/backup-logs/"+logRec.ID).With("success", "Backup file deleted successfully.")
 }
 

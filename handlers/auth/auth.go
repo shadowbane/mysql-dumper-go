@@ -24,6 +24,7 @@ import (
 	"app/jobs"
 	"app/models"
 	"app/services"
+	"app/services/activitylog"
 	"app/services/logintoken"
 	"app/services/passkeys"
 )
@@ -217,6 +218,7 @@ func VerifyToken(r *web.Request) *web.Response {
 	if err := auth.Login(r, user, remember); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.RecordLogin(r, user, "email_code")
 	return auth.RedirectIntended("/dashboard")
 }
 
@@ -319,6 +321,7 @@ func PasskeyLoginVerify(r *web.Request) *web.Response {
 	if err := auth.Login(r, &waUser.User, form.Remember); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.RecordLogin(r, &waUser.User, "passkey")
 	return auth.RedirectIntended("/dashboard")
 }
 
@@ -372,12 +375,23 @@ func clientIP(r *web.Request) string {
 }
 
 func Destroy(r *web.Request) *web.Response {
+	user, loggedIn := models.CurrentUser(r)
 	r.Session().Forget(SessionImpersonatorID)
 	r.Session().Forget(SessionPendingLoginEmail)
 	r.Session().Forget(SessionPendingLoginRemember)
 	r.Session().Forget(SessionPasskeyLogin)
 	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
+	}
+	if loggedIn && user != nil {
+		activitylog.Record(r, activitylog.Entry{
+			LogName:     "auth",
+			Event:       "logout",
+			Description: "Signed out",
+			SubjectType: "User",
+			SubjectID:   user.AuthIdentifier(),
+			Causer:      user,
+		})
 	}
 	return web.Redirect("/login")
 }

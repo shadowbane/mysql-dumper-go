@@ -19,6 +19,7 @@ import (
 	"app/handlers/paginate"
 	"app/models"
 	"app/policies"
+	"app/services/activitylog"
 	"app/services/menu"
 )
 
@@ -171,6 +172,14 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "menu_item",
+		Event:       "created",
+		Description: "Created menu item " + item.Name,
+		SubjectType: "MenuItem",
+		SubjectID:   strconv.FormatInt(item.ID, 10),
+		Properties:  map[string]any{"name": item.Name, "link": item.Link},
+	})
 	return web.Redirect("/menu-item").With("success", "Menu item created successfully.")
 }
 
@@ -249,6 +258,14 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "menu_item",
+		Event:       "updated",
+		Description: "Updated menu item " + item.Name,
+		SubjectType: "MenuItem",
+		SubjectID:   strconv.FormatInt(item.ID, 10),
+		Properties:  map[string]any{"name": item.Name, "link": item.Link},
+	})
 	return web.Redirect("/menu-item").With("success", "Menu item updated successfully.")
 }
 
@@ -270,6 +287,13 @@ func Destroy(r *web.Request) *web.Response {
 	if err := model.Save(r, &item); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "menu_item",
+		Event:       "deleted",
+		Description: "Deleted menu item " + item.Name,
+		SubjectType: "MenuItem",
+		SubjectID:   strconv.FormatInt(item.ID, 10),
+	})
 	return web.Redirect("/menu-item").With("success", "Menu item deleted successfully.")
 }
 
@@ -319,12 +343,24 @@ func SaveReorder(r *web.Request) *web.Response {
 			slog.ErrorContext(r, "failed to save menu order", "error", err)
 			return web.Back().With("error", "Failed to save menu order. Please try again.")
 		}
+		activitylog.Record(r, activitylog.Entry{
+			LogName:     "menu_item",
+			Event:       "reordered",
+			Description: "Reordered sidebar menu items",
+			Properties:  map[string]any{"count": len(form.Tree)},
+		})
 		return web.Redirect("/menu-item").With("success", "Menu order saved successfully.")
 	}
 	if err := menu.SaveReorder(r, form.Items); err != nil {
 		slog.ErrorContext(r, "failed to save menu order", "error", err)
 		return web.Back().With("error", "Failed to save menu order. Please try again.")
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "menu_item",
+		Event:       "reordered",
+		Description: "Reordered sidebar menu items",
+		Properties:  map[string]any{"count": len(form.Items)},
+	})
 	return web.Redirect("/menu-item").With("success", "Menu order saved successfully.")
 }
 

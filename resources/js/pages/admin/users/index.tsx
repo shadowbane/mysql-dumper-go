@@ -6,6 +6,7 @@ import { FilterProps } from '@/components/ui/data-table/filters/types';
 import { useFlashMessages } from '@/hooks/use-flash-messages';
 import { useTranslations } from '@/hooks/use-translations';
 import AppLayout from '@/layouts/app-layout';
+import { index as auditLogsIndex } from '@/routes/audit-logs';
 import {
     impersonate,
     create as userCreate,
@@ -16,7 +17,8 @@ import { Permissions } from '@/types/page-permission';
 import { type PaginatedResponse } from '@/types/paginated-response';
 import { RoleOption } from '@/types/role';
 import { Head, router, usePage } from '@inertiajs/react';
-import { VenetianMask } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
+import { ScrollText, VenetianMask } from 'lucide-react';
 
 interface Props extends SharedData {
     users: PaginatedResponse<User>;
@@ -53,6 +55,42 @@ const columnConfigs: ColumnConfig[] = [
                         </Badge>
                     ))}
                 </div>
+            );
+        },
+    },
+    {
+        type: 'custom',
+        name: 'last_login_at',
+        label: 'Last Login',
+        sortable: true,
+        hideOnMobile: true,
+        transform: (value) => {
+            if (!value || typeof value !== 'string') {
+                return <span className="text-xs text-muted-foreground">Never</span>;
+            }
+            const date = new Date(value);
+            return (
+                <span className="text-xs text-muted-foreground" title={date.toLocaleString()}>
+                    {formatDistanceToNow(date, { addSuffix: true })}
+                </span>
+            );
+        },
+    },
+    {
+        type: 'custom',
+        name: 'last_active_at',
+        label: 'Last Active',
+        sortable: true,
+        hideOnMobile: true,
+        transform: (value) => {
+            if (!value || typeof value !== 'string') {
+                return <span className="text-xs text-muted-foreground">Never</span>;
+            }
+            const date = new Date(value);
+            return (
+                <span className="text-xs text-muted-foreground" title={date.toLocaleString()}>
+                    {formatDistanceToNow(date, { addSuffix: true })}
+                </span>
             );
         },
     },
@@ -113,27 +151,39 @@ export default function UsersIndex({ users, allRoles, permissions }: Props) {
                             name: 'user',
                             value: 'name',
                         },
-                        additionalActions: canImpersonate
-                            ? [
-                                  {
-                                      type: 'command',
-                                      label: 'Impersonate',
-                                      icon: (
-                                          <VenetianMask className="h-4 w-4" />
-                                      ),
-                                      action: (row: User) => {
-                                          router.post(
-                                              impersonate.url({ user: row.id }),
-                                          );
+                        additionalActions: [
+                            {
+                                type: 'command',
+                                label: 'Audit Logs',
+                                icon: <ScrollText className="h-4 w-4" />,
+                                action: (row: User) => {
+                                    router.visit(
+                                        auditLogsIndex.url({ query: { user: row.id } }),
+                                    );
+                                },
+                                placement: 'inline',
+                                order: 'beginning',
+                            },
+                            ...(canImpersonate
+                                ? [
+                                      {
+                                          type: 'command' as const,
+                                          label: 'Impersonate',
+                                          icon: <VenetianMask className="h-4 w-4" />,
+                                          action: (row: User) => {
+                                              router.post(
+                                                  impersonate.url({ user: row.id }),
+                                              );
+                                          },
+                                          disabled: (row: User) => {
+                                              return row.id === auth.user.id;
+                                          },
+                                          placement: 'inline' as const,
+                                          order: 'beginning' as const,
                                       },
-                                      disabled: (row: User) => {
-                                          return row.id === auth.user.id;
-                                      },
-                                      placement: 'inline',
-                                      order: 'beginning',
-                                  },
-                              ]
-                            : [],
+                                  ]
+                                : []),
+                        ],
                     }}
                 />
             </div>

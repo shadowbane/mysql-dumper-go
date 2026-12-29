@@ -694,13 +694,16 @@ export function DataTable<TData extends { id: number | string }, TValue>({
                 if (maxValue !== null) {
                     newFilters[`${filter.identifier}_max`] = maxValue;
                 }
-            } else if (filter.type === 'select' && filter.multiple) {
-                // A multi-select rides as one comma-joined param.
+            } else if ((filter.type === 'select' || filter.type === 'combobox') && filter.multiple) {
+                // Multi-select and multi-combobox ride as one comma-joined param.
                 const value = params.get(filter.identifier);
                 if (value) {
-                    newFilters[filter.identifier] = value.includes(',')
-                        ? value.split(',')
-                        : [value];
+                    const items = Array.from(
+                        new Set(value.split(',').map((v) => v.trim()).filter(Boolean)),
+                    );
+                    if (items.length > 0) {
+                        newFilters[filter.identifier] = items;
+                    }
                 }
             } else {
                 const value = params.get(filter.identifier);

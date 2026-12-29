@@ -125,7 +125,10 @@ export function SelectFilter({
                             <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50"/>
                         </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="p-1" style={{width: minWidth}}>
+                    <PopoverContent
+                        align="start"
+                        className="max-h-64 w-max max-w-[min(24rem,calc(100vw-2rem))] min-w-[var(--radix-popover-trigger-width)] overflow-y-auto p-1"
+                    >
                         {options.map((option) => {
                             const selected = isOptionSelected(option.value.toString());
                             return (
@@ -134,7 +137,7 @@ export function SelectFilter({
                                     type="button"
                                     onClick={() => handleChange(option.value.toString())}
                                     className={cn(
-                                        "flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm cursor-pointer hover:bg-accent",
+                                        "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm cursor-pointer hover:bg-accent",
                                         selected && "bg-accent"
                                     )}
                                 >
@@ -144,7 +147,9 @@ export function SelectFilter({
                                     )}>
                                         {selected && <Check className="h-3 w-3 text-primary-foreground"/>}
                                     </div>
-                                    {option.label}
+                                    <span className="min-w-0 flex-1 truncate text-left">
+                                        {option.label}
+                                    </span>
                                 </button>
                             );
                         })}

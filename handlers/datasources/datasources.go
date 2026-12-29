@@ -20,6 +20,7 @@ import (
 	"app/handlers/paginate"
 	"app/models"
 	"app/policies"
+	"app/services/activitylog"
 	"app/services/dumper"
 	"app/workflows"
 )
@@ -227,6 +228,14 @@ func Store(r *web.Request) *web.Response {
 	if err := model.Create(r, &ds); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "data_source",
+		Event:       "created",
+		Description: "Created data source " + ds.Name,
+		SubjectType: "DataSource",
+		SubjectID:   ds.ID,
+		Properties:  map[string]any{"name": ds.Name, "host": ds.Host, "database": ds.Database},
+	})
 	return web.Redirect("/data-sources").With("success", "Data source created successfully.")
 }
 
@@ -274,6 +283,14 @@ func Update(r *web.Request) *web.Response {
 	if err := model.Save(r, &ds); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "data_source",
+		Event:       "updated",
+		Description: "Updated data source " + ds.Name,
+		SubjectType: "DataSource",
+		SubjectID:   ds.ID,
+		Properties:  map[string]any{"name": ds.Name, "host": ds.Host, "database": ds.Database, "is_active": ds.IsActive},
+	})
 	return web.Redirect("/data-sources").With("success", "Data source updated successfully.")
 }
 
@@ -297,6 +314,14 @@ func Destroy(r *web.Request) *web.Response {
 		slog.ErrorContext(r, "failed to delete data source", "data_source_id", ds.ID, "error", err)
 		return web.Redirect("/data-sources").With("warning", "This data source cannot be deleted because it is still referenced by existing records.")
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "data_source",
+		Event:       "deleted",
+		Description: "Deleted data source " + ds.Name,
+		SubjectType: "DataSource",
+		SubjectID:   ds.ID,
+		Properties:  map[string]any{"name": ds.Name, "database": ds.Database},
+	})
 	return web.Redirect("/data-sources").With("success", "Data source deleted successfully.")
 }
 
@@ -393,6 +418,14 @@ func BackupSingle(r *web.Request) *web.Response {
 	if _, err := workflow.StartOnce(r, "backup:"+logRec.ID, workflows.RunBackup{BackupLogID: logRec.ID}); err != nil {
 		return web.JSON(map[string]any{"success": false, "message": "Failed to dispatch workflow: " + err.Error()}).WithStatus(http.StatusInternalServerError)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "backup_log",
+		Event:       "triggered",
+		Description: "Triggered manual backup for " + ds.Name,
+		SubjectType: "BackupLog",
+		SubjectID:   logRec.ID,
+		Properties:  map[string]any{"data_source_id": ds.ID, "data_source_name": ds.Name},
+	})
 
 	return web.JSON(map[string]any{
 		"success":       true,

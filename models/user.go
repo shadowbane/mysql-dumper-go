@@ -18,15 +18,17 @@ type UserSettings struct {
 type User struct {
 	model.Model
 
-	ID                     int64                       `json:"id"`
-	Name                   string                      `json:"name"`
-	Email                  string                      `json:"email"`
-	EmailVerifiedAt        *time.Time                  `json:"email_verified_at"`
-	Password               string                      `json:"-"`
-	RememberToken          *string                     `json:"-"`
-	Settings               *db.JSON[UserSettings]      `json:"settings"`
-	CreatedAt              time.Time                   `json:"created_at"`
-	UpdatedAt              time.Time                   `json:"updated_at"`
+	ID              int64                  `json:"id"`
+	Name            string                 `json:"name"`
+	Email           string                 `json:"email"`
+	EmailVerifiedAt *time.Time             `json:"email_verified_at"`
+	Password        string                 `json:"-"`
+	RememberToken   *string                `json:"-"`
+	Settings        *db.JSON[UserSettings] `json:"settings"`
+	LastLoginAt     *time.Time             `json:"last_login_at"`
+	LastActiveAt    *time.Time             `json:"last_active_at"`
+	CreatedAt       time.Time              `json:"created_at"`
+	UpdatedAt       time.Time              `json:"updated_at"`
 
 	Roles           []Role `json:"roles,omitempty" db:"-"`
 	IsAdministrator bool   `json:"is_administrator" db:"-"`

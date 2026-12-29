@@ -20,6 +20,25 @@ interface ExtendedComboboxFilterProps extends Omit<ComboboxFilterProps, 'type'> 
     className?: string;
 }
 
+function parseInitialValues(
+    initialValue: string | string[] | undefined,
+    multiple: boolean,
+): string[] {
+    if (!initialValue) return [];
+    if (Array.isArray(initialValue)) {
+        const items = multiple
+            ? initialValue.flatMap((v) => v.split(',').map((s) => s.trim()).filter(Boolean))
+            : initialValue.map((v) => v.trim()).filter(Boolean);
+        return Array.from(new Set(items));
+    }
+    if (multiple) {
+        return Array.from(
+            new Set(initialValue.split(',').map((s) => s.trim()).filter(Boolean)),
+        );
+    }
+    return [initialValue];
+}
+
 export function ComboboxFilter({
     identifier,
     label,
@@ -31,19 +50,15 @@ export function ComboboxFilter({
     minWidth = '180px',
     className,
 }: ExtendedComboboxFilterProps) {
-    const [selected, setSelected] = React.useState<string[]>(
-        Array.isArray(initialValue) ? initialValue : initialValue ? [initialValue] : []
+    const [selected, setSelected] = React.useState<string[]>(() =>
+        parseInitialValues(initialValue, multiple),
     );
     const [open, setOpen] = React.useState(false);
     const [search, setSearch] = React.useState('');
 
     React.useEffect(() => {
-        if (initialValue) {
-            setSelected(Array.isArray(initialValue) ? initialValue : [initialValue]);
-        } else {
-            setSelected([]);
-        }
-    }, [initialValue]);
+        setSelected(parseInitialValues(initialValue, multiple));
+    }, [initialValue, multiple]);
 
     React.useEffect(() => {
         if (resetSignal) {
@@ -59,7 +74,7 @@ export function ComboboxFilter({
         if (multiple) {
             const next = selected.includes(value)
                 ? selected.filter(v => v !== value)
-                : [...selected, value];
+                : Array.from(new Set([...selected, value]));
             setSelected(next);
             onFilterChange?.(identifier, next.length > 0 ? next : null);
         } else {

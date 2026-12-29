@@ -115,5 +115,9 @@ export default {
     request_method: 'Metode Request',
     key: 'Key',
     value: 'Nilai',
+    last_login: 'Login Terakhir',
+    last_active: 'Aktivitas Terakhir',
+    audit_logs: 'Log Audit',
+    never: 'Belum pernah',
     system_update: 'Pembaruan Sistem',
 };

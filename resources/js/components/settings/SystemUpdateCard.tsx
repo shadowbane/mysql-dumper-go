@@ -24,8 +24,133 @@ import {
     ExternalLink,
     RefreshCw,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+
+const INLINE_TOKEN_RE = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s]+|\*\*[^*]+\*\*|`[^`]+`)/g;
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+    const parts: ReactNode[] = [];
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    INLINE_TOKEN_RE.lastIndex = 0;
+
+    while ((match = INLINE_TOKEN_RE.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+            parts.push(text.slice(lastIndex, match.index));
+        }
+        const token = match[0];
+        const key = `${match.index}-${token.length}`;
+
+        if (token.startsWith('[')) {
+            const closeBracket = token.indexOf('](');
+            const label = token.slice(1, closeBracket);
+            const href = token.slice(closeBracket + 2, -1);
+            parts.push(
+                <a
+                    key={key}
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="break-all text-primary underline underline-offset-2 hover:opacity-80"
+                >
+                    {label}
+                </a>,
+            );
+        } else if (token.startsWith('http://') || token.startsWith('https://')) {
+            const stripped = token.replace(/[.),;:!?]+$/, '');
+            const trailing = token.slice(stripped.length);
+            parts.push(
+                <a
+                    key={key}
+                    href={stripped}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="break-all text-primary underline underline-offset-2 hover:opacity-80"
+                >
+                    {stripped}
+                </a>,
+            );
+            if (trailing) parts.push(trailing);
+        } else if (token.startsWith('**') && token.endsWith('**')) {
+            parts.push(
+                <strong key={key} className="font-semibold text-foreground">
+                    {token.slice(2, -2)}
+                </strong>,
+            );
+        } else if (token.startsWith('`') && token.endsWith('`')) {
+            parts.push(
+                <code
+                    key={key}
+                    className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground"
+                >
+                    {token.slice(1, -1)}
+                </code>,
+            );
+        } else {
+            parts.push(token);
+        }
+
+        lastIndex = INLINE_TOKEN_RE.lastIndex;
+    }
+
+    if (lastIndex < text.length) {
+        parts.push(text.slice(lastIndex));
+    }
+    return parts;
+}
+
+function ReleaseNotes({ notes }: { notes: string }) {
+    const lines = notes.replace(/\r\n/g, '\n').split('\n');
+    const blocks: ReactNode[] = [];
+    let listItems: ReactNode[] = [];
+
+    const flushList = (keyPrefix: string) => {
+        if (listItems.length > 0) {
+            blocks.push(
+                <ul key={`ul-${keyPrefix}`} className="list-disc space-y-1 pl-5">
+                    {listItems}
+                </ul>,
+            );
+            listItems = [];
+        }
+    };
+
+    lines.forEach((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) {
+            flushList(String(idx));
+            return;
+        }
+        if (line.startsWith('### ')) {
+            flushList(String(idx));
+            blocks.push(
+                <h4 key={`h4-${idx}`} className="pt-1 font-semibold text-foreground">
+                    {renderInlineMarkdown(line.slice(4))}
+                </h4>,
+            );
+        } else if (line.startsWith('## ')) {
+            flushList(String(idx));
+            blocks.push(
+                <h3 key={`h3-${idx}`} className="pt-1 text-sm font-semibold text-foreground">
+                    {renderInlineMarkdown(line.slice(3))}
+                </h3>,
+            );
+        } else if (line.startsWith('- ') || line.startsWith('* ')) {
+            listItems.push(<li key={`li-${idx}`}>{renderInlineMarkdown(line.slice(2))}</li>);
+        } else {
+            flushList(String(idx));
+            blocks.push(<p key={`p-${idx}`}>{renderInlineMarkdown(line)}</p>);
+        }
+    });
+    flushList('end');
+
+    return (
+        <div className="mt-2 max-h-64 space-y-2 overflow-auto rounded-md border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+            {blocks}
+        </div>
+    );
+}
 
 function formatBytes(bytes?: number): string {
     if (!bytes || bytes <= 0) return '';
@@ -296,9 +421,7 @@ export function SystemUpdateCard() {
                                     </Button>
                                 </CollapsibleTrigger>
                                 <CollapsibleContent>
-                                    <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-sans text-xs">
-                                        {status.release_notes}
-                                    </pre>
+                                    <ReleaseNotes notes={status.release_notes} />
                                 </CollapsibleContent>
                             </Collapsible>
                         )}

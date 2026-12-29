@@ -23,6 +23,7 @@ import (
 	"app/models"
 	"app/policies"
 	"app/services"
+	"app/services/activitylog"
 	destsvc "app/services/destinations"
 )
 
@@ -206,6 +207,14 @@ func Store(r *web.Request) *web.Response {
 	if err := model.Create(r, &rec); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "destination",
+		Event:       "created",
+		Description: "Created backup destination " + rec.Name,
+		SubjectType: "BackupDestination",
+		SubjectID:   rec.ID,
+		Properties:  map[string]any{"name": rec.Name, "driver": rec.Driver, "disk": rec.Disk},
+	})
 	return web.Redirect("/destinations").With("success", "Backup destination created successfully.")
 }
 
@@ -266,6 +275,14 @@ func Update(r *web.Request) *web.Response {
 	if err := model.Save(r, &rec); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "destination",
+		Event:       "updated",
+		Description: "Updated backup destination " + rec.Name,
+		SubjectType: "BackupDestination",
+		SubjectID:   rec.ID,
+		Properties:  map[string]any{"name": rec.Name, "driver": rec.Driver, "disk": rec.Disk, "is_active": rec.IsActive},
+	})
 	return web.Redirect("/destinations").With("success", "Backup destination updated successfully.")
 }
 
@@ -286,6 +303,14 @@ func ToggleActive(r *web.Request) *web.Response {
 	if rec.IsActive {
 		msg = "Backup destination enabled."
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "destination",
+		Event:       "toggled",
+		Description: msg + " (" + rec.Name + ")",
+		SubjectType: "BackupDestination",
+		SubjectID:   rec.ID,
+		Properties:  map[string]any{"name": rec.Name, "is_active": rec.IsActive},
+	})
 	return web.Redirect("/destinations").With("success", msg)
 }
 
@@ -314,6 +339,14 @@ func Destroy(r *web.Request) *web.Response {
 		slog.ErrorContext(r, "failed to delete destination", "destination_id", rec.ID, "error", err)
 		return web.Redirect("/destinations").With("warning", "Unable to delete this destination. Please deactivate it instead.")
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "destination",
+		Event:       "deleted",
+		Description: "Deleted backup destination " + rec.Name,
+		SubjectType: "BackupDestination",
+		SubjectID:   rec.ID,
+		Properties:  map[string]any{"name": rec.Name, "driver": rec.Driver, "disk": rec.Disk},
+	})
 	return web.Redirect("/destinations").With("success", "Backup destination deleted successfully.")
 }
 

@@ -115,5 +115,9 @@ export default {
     request_method: 'Request Method',
     key: 'Key',
     value: 'Value',
+    last_login: 'Last Login',
+    last_active: 'Last Active',
+    audit_logs: 'Audit Logs',
+    never: 'Never',
     system_update: 'System Update',
 };

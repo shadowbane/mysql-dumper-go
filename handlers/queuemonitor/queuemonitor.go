@@ -17,6 +17,7 @@ import (
 	"app/handlers/paginate"
 	"app/jobs"
 	"app/policies"
+	"app/services/activitylog"
 	"app/services/queuestatus"
 )
 
@@ -118,6 +119,11 @@ func Restart(r *web.Request) *web.Response {
 	if _, err := queuestatus.SignalRestart(r); err != nil {
 		return web.Redirect("/queue").With("error", "Failed to send queue restart signal: "+err.Error())
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "restarted",
+		Description: "Sent queue worker restart signal",
+	})
 	if strings.EqualFold(string(config.From(r).App.Env), "local") {
 		return web.Redirect("/queue").With("success", "Restart signal sent. Running queue:work processes will finish their active job and exit — restart local queue:work if not supervised.")
 	}
@@ -148,11 +154,22 @@ func Pause(r *web.Request) *web.Response {
 		if err := queuestatus.Pause(r, conn, qName); err != nil {
 			return web.Redirect("/queue").With("error", "Failed to pause queue: "+err.Error())
 		}
+		activitylog.Record(r, activitylog.Entry{
+			LogName:     "queue",
+			Event:       "paused",
+			Description: "Paused queue " + qName,
+			Properties:  map[string]any{"connection": conn, "queue": qName},
+		})
 		return web.Redirect("/queue").With("success", fmt.Sprintf("Queue %s:%s paused.", conn, qName))
 	}
 	if err := queuestatus.PauseAll(r); err != nil {
 		return web.Redirect("/queue").With("error", "Failed to pause queues: "+err.Error())
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "paused",
+		Description: "Paused all queues",
+	})
 	return web.Redirect("/queue").With("success", "All queues paused.")
 }
 
@@ -169,11 +186,22 @@ func Resume(r *web.Request) *web.Response {
 		if err := queuestatus.Resume(r, conn, qName); err != nil {
 			return web.Redirect("/queue").With("error", "Failed to resume queue: "+err.Error())
 		}
+		activitylog.Record(r, activitylog.Entry{
+			LogName:     "queue",
+			Event:       "resumed",
+			Description: "Resumed queue " + qName,
+			Properties:  map[string]any{"connection": conn, "queue": qName},
+		})
 		return web.Redirect("/queue").With("success", fmt.Sprintf("Queue %s:%s resumed.", conn, qName))
 	}
 	if err := queuestatus.ResumeAll(r, conn); err != nil {
 		return web.Redirect("/queue").With("error", "Failed to resume queues: "+err.Error())
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "resumed",
+		Description: "Resumed all queues",
+	})
 	return web.Redirect("/queue").With("success", "All queues resumed.")
 }
 
@@ -208,6 +236,12 @@ func RecoverWorkflows(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Redirect("/queue").With("error", "Failed to recover workflows: "+err.Error())
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "workflows_recovered",
+		Description: fmt.Sprintf("Recovered %d overdue workflow run(s)", n),
+		Properties:  map[string]any{"recovered": n},
+	})
 	return web.Redirect("/queue").With("success", fmt.Sprintf("Recovered %d overdue workflow run(s).", n))
 }
 
@@ -223,6 +257,13 @@ func RetryWorkflow(r *web.Request) *web.Response {
 	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "workflow_retried",
+		Description: "Retried workflow run " + string(id),
+		SubjectType: "WorkflowRun",
+		SubjectID:   string(id),
+	})
 	return web.Redirect("/queue").With("success", "Workflow run re-queued for retry.")
 }
 
@@ -238,6 +279,13 @@ func CancelWorkflow(r *web.Request) *web.Response {
 	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "workflow_cancelled",
+		Description: "Cancelled workflow run " + string(id),
+		SubjectType: "WorkflowRun",
+		SubjectID:   string(id),
+	})
 	return web.Redirect("/queue").With("success", "Workflow run cancelled.")
 }
 
@@ -256,6 +304,12 @@ func ClearQueue(r *web.Request) *web.Response {
 		if err != nil {
 			return web.Redirect("/queue").With("error", "Failed to clear pending jobs: "+err.Error())
 		}
+		activitylog.Record(r, activitylog.Entry{
+			LogName:     "queue",
+			Event:       "cleared",
+			Description: fmt.Sprintf("Cleared %d pending job(s) from %s", deleted, qName),
+			Properties:  map[string]any{"queue": qName, "deleted": deleted},
+		})
 		return web.Redirect("/queue").With("success", fmt.Sprintf("Cleared %d pending job(s) from %s:%s.", deleted, conn, qName))
 	}
 	var totalDeleted int64
@@ -266,6 +320,12 @@ func ClearQueue(r *web.Request) *web.Response {
 		}
 		totalDeleted += deleted
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "cleared",
+		Description: fmt.Sprintf("Cleared %d pending job(s) across all queues", totalDeleted),
+		Properties:  map[string]any{"deleted": totalDeleted},
+	})
 	return web.Redirect("/queue").With("success", fmt.Sprintf("Cleared %d pending job(s).", totalDeleted))
 }
 
@@ -290,6 +350,13 @@ func RetryFailed(r *web.Request) *web.Response {
 		return web.Redirect("/queue").With("error", "Failed to retry job: "+err.Error())
 	}
 	_, _ = f.Forget(r, id)
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "failed_job_retried",
+		Description: "Retried failed job " + job.Name(),
+		SubjectType: "FailedJob",
+		SubjectID:   string(id),
+	})
 	return web.Redirect("/queue").With("success", fmt.Sprintf("Re-dispatched failed job %s.", job.Name()))
 }
 
@@ -313,6 +380,12 @@ func RetryAllFailed(r *web.Request) *web.Response {
 			retried++
 		}
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "failed_jobs_retried_all",
+		Description: fmt.Sprintf("Retried %d failed job(s)", retried),
+		Properties:  map[string]any{"retried": retried},
+	})
 	return web.Redirect("/queue").With("success", fmt.Sprintf("Re-dispatched %d failed job(s).", retried))
 }
 
@@ -332,6 +405,13 @@ func ForgetFailed(r *web.Request) *web.Response {
 	if !deleted {
 		return web.Abort(http.StatusNotFound)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "failed_job_forgotten",
+		Description: "Forgot failed job " + string(id),
+		SubjectType: "FailedJob",
+		SubjectID:   string(id),
+	})
 	return web.Redirect("/queue").With("success", "Failed job removed.")
 }
 
@@ -347,5 +427,11 @@ func FlushFailed(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Redirect("/queue").With("error", "Failed to flush failed jobs: "+err.Error())
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "queue",
+		Event:       "failed_jobs_flushed",
+		Description: fmt.Sprintf("Flushed %d failed job(s)", count),
+		Properties:  map[string]any{"count": count},
+	})
 	return web.Redirect("/queue").With("success", fmt.Sprintf("Flushed %d failed job(s).", count))
 }

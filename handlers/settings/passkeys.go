@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services/activitylog"
 	"app/services/passkeys"
 )
 
@@ -141,9 +142,18 @@ func StorePasskey(r *web.Request) *web.Response {
 		return web.Back().WithError("credential", "Could not verify the passkey. Please try again.")
 	}
 
-	if _, err := passkeys.StoreCredential(r, user.ID, form.Name, cred); err != nil {
+	pk, err := passkeys.StoreCredential(r, user.ID, form.Name, cred)
+	if err != nil {
 		return web.Back().WithError("credential", "Could not save passkey (it may already be registered).")
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "account",
+		Event:       "passkey_added",
+		Description: "Added passkey " + pk.Name,
+		SubjectType: "Passkey",
+		SubjectID:   pk.ID,
+		Properties:  map[string]any{"name": pk.Name},
+	})
 
 	return web.Redirect("/account-settings/passkeys").With("success", "Passkey added successfully. You can now use it to sign in without an email code.")
 }
@@ -165,6 +175,14 @@ func RenamePasskey(r *web.Request) *web.Response {
 	if err := model.Save(r, &pk); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "account",
+		Event:       "passkey_renamed",
+		Description: "Renamed passkey to " + pk.Name,
+		SubjectType: "Passkey",
+		SubjectID:   pk.ID,
+		Properties:  map[string]any{"name": pk.Name},
+	})
 	return web.Redirect("/account-settings/passkeys").With("success", "Passkey renamed.")
 }
 
@@ -177,5 +195,13 @@ func DestroyPasskey(r *web.Request) *web.Response {
 	if err := model.Delete(r, &pk); err != nil {
 		return web.Fail(err)
 	}
+	activitylog.Record(r, activitylog.Entry{
+		LogName:     "account",
+		Event:       "passkey_deleted",
+		Description: "Removed passkey " + pk.Name,
+		SubjectType: "Passkey",
+		SubjectID:   pk.ID,
+		Properties:  map[string]any{"name": pk.Name},
+	})
 	return web.Redirect("/account-settings/passkeys").With("success", "Passkey removed.")
 }
