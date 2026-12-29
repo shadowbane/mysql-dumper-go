@@ -124,3 +124,61 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release-binary:
+    name: Build & Publish GitHub Release Binaries
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build frontend assets
+        run: |
+          npm ci
+          rm -f public/hot
+          npm run build
+
+      - name: Build release tarballs & checksums
+        run: |
+          mkdir -p dist
+          TAG="${GITHUB_REF_NAME}"
+          for ARCH in amd64 arm64; do
+            STAGE="dist/stage-${ARCH}"
+            mkdir -p "${STAGE}/public"
+            CGO_ENABLED=0 GOOS=linux GOARCH="${ARCH}" \
+              go build -trimpath -ldflags="-s -w -X app/version.Version=${TAG}" \
+              -o "${STAGE}/mysql-dumper-go" .
+            cp -R public/build "${STAGE}/public/build"
+            tar -C "${STAGE}" -czf "dist/mysql-dumper-go_${TAG}_linux_${ARCH}.tar.gz" mysql-dumper-go public/build
+            rm -rf "${STAGE}"
+          done
+          (cd dist && sha256sum mysql-dumper-go_*.tar.gz > checksums.txt)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/mysql-dumper-go_*.tar.gz dist/checksums.txt --clobber
+          else
+            gh release create "${TAG}" dist/mysql-dumper-go_*.tar.gz dist/checksums.txt \
+              --title "${TAG}" \
+              --generate-notes
+          fi

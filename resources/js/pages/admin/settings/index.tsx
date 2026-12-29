@@ -1,3 +1,4 @@
+import { SystemUpdateCard } from '@/components/settings/SystemUpdateCard';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/data-table-server-side';
 import { createDynamicColumns } from '@/components/ui/data-table/columns/column-factory';
@@ -110,6 +111,7 @@ export default function SettingsIndex({ settings, groups = [], permissions }: Se
             <Head title="System Settings" />
 
             <div className="flex flex-1 flex-col gap-4 rounded-xl p-4">
+                <SystemUpdateCard />
                 <DataTable<SettingWithField, unknown>
                     pageTitle="System Settings"
                     pageSubtitle="Manage dynamic runtime configuration across the web server, backup workers, and scheduler without restarts."

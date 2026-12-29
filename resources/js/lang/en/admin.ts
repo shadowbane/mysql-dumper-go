@@ -115,4 +115,5 @@ export default {
     request_method: 'Request Method',
     key: 'Key',
     value: 'Value',
+    system_update: 'System Update',
 };

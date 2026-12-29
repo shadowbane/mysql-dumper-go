@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-29
+
+### Added
+
+- **Single-Button Self Binary Update (`services/updater`, `/system/update`):** Added admin-only GitHub Releases update checking and in-place self-update from the **System Update** card on `/settings` (with clickable version link in the footer for admins). Downloads the matching `linux/amd64` or `linux/arm64` release tarball (static binary + `public/build` assets), verifies SHA-256 against `checksums.txt`, guards against archive path traversal/symlinks, runs a `list` smoke test and `migrate --force --seed`, atomically swaps the binary and frontend assets, and restarts Supervisor (`supervisorctl restart all`, or `SIGTERM` fallback). Automatically disabled in `APP_ENV=local` with a clear status notice.
+- **GitHub Release Binary Workflow (`.github/workflows/release-ecr.yml`):** Added the `release-binary` job on `v*` tags to build and publish `mysql-dumper-go_<tag>_linux_{amd64,arm64}.tar.gz` bundles and `checksums.txt` to GitHub Releases alongside the multi-arch AWS ECR image.
+- **Automatic Migrations on Container Startup (`docker/entrypoint.sh`):** Runs `/app/mysql-dumper-go migrate --force --seed` before starting Supervisor (opt-out with `AUTO_MIGRATE=false`).
+
 ## [2.3.0] - 2026-12-28
 
 ### Fixed
@@ -87,7 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.3.0...HEAD
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.0.1...v2.1.0

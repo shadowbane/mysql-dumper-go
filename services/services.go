@@ -14,12 +14,15 @@ import (
 	"app/services/secrets"
 	"app/services/settings"
 	"app/services/turnstile"
+	"app/services/updater"
+	"app/version"
 )
 
 type Services struct {
 	BackupConfig        backupconfig.Config
 	Destinations        *destinations.Registry
 	Vault               *secrets.Vault
+	Updater             *updater.Updater
 	DumpFunc            func(ctx context.Context, spec dumper.ConnectionSpec, opts dumper.DumpOptions) (*dumper.BackupResult, error)
 	SendMailFunc        func(ctx context.Context, cfg backupconfig.MailConfig, msg mailer.Message) error
 	TurnstileVerifyFunc func(ctx context.Context, cfg backupconfig.TurnstileConfig, token, remoteIP string) error
@@ -37,6 +40,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		BackupConfig:        bcfg,
 		Destinations:        destinations.NewRegistry(bcfg),
 		Vault:               secrets.NewVault(basePath, bcfg.SecretsKeyPath),
+		Updater:             updater.New(bcfg.Update, basePath, version.Version),
 		DumpFunc:            dumper.Backup,
 		SendMailFunc:        mailer.Send,
 		TurnstileVerifyFunc: turnstile.Verify,

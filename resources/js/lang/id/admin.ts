@@ -115,4 +115,5 @@ export default {
     request_method: 'Metode Request',
     key: 'Key',
     value: 'Nilai',
+    system_update: 'Pembaruan Sistem',
 };

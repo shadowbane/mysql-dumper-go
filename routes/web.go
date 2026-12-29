@@ -19,6 +19,7 @@ import (
 	"app/handlers/roles"
 	"app/handlers/schedules"
 	"app/handlers/settings"
+	"app/handlers/systemupdate"
 	"app/handlers/users"
 )
 
@@ -124,11 +125,13 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Post("/destinations/{destination}/toggle", destinations.ToggleActive).Name("destinations.toggle")
 		g.Post("/destinations/{destination}/test", destinations.TestConnection).Name("destinations.test")
 
-		// System Settings
+		// System Settings & Self-Update
 		g.Get("/settings", adminsettings.Index).Name("settings.index")
 		g.Get("/settings/{setting}/edit", adminsettings.Edit).Name("settings.edit")
 		g.Put("/settings/{setting}", adminsettings.Update).Name("settings.update")
 		g.Patch("/settings/{setting}", adminsettings.Update)
+		g.Get("/system/update", systemupdate.Show).Name("system.update.show")
+		g.Post("/system/update", systemupdate.Store).Name("system.update.apply")
 
 		// Queue Status & Worker Control
 		g.Get("/queue", queuemonitor.Index).Name("queue.index")

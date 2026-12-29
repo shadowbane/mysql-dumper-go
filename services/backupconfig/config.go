@@ -77,6 +77,13 @@ type LoginAuthConfig struct {
 	ResendCooldownSeconds int
 }
 
+type UpdateConfig struct {
+	Enabled     bool
+	GitHubRepo  string
+	GitHubToken string
+	APIBaseURL  string
+}
+
 type Config struct {
 	Destinations    []DestinationConfig
 	SFTP            SFTPConfig
@@ -87,6 +94,7 @@ type Config struct {
 	Mail            MailConfig
 	Turnstile       TurnstileConfig
 	LoginAuth       LoginAuthConfig
+	Update          UpdateConfig
 	LayoutStyle     string
 	DefaultLocale   string
 	SecretsKeyPath  string
@@ -249,6 +257,12 @@ func Load(env *config.Env, basePath string) Config {
 		LoginAuth: LoginAuthConfig{
 			TokenTTLMinutes:       tokenTTL,
 			ResendCooldownSeconds: resendCooldown,
+		},
+		Update: UpdateConfig{
+			Enabled:     !strings.EqualFold(env.String("APP_ENV", "local"), "local") && boolEnv(env, "UPDATE_ENABLED", true),
+			GitHubRepo:  firstNonEmptyStr(strings.TrimSpace(env.String("UPDATE_GITHUB_REPO", "")), "shadowbane/mysql-dumper-go"),
+			GitHubToken: cleanNullableEnv(env.String("UPDATE_GITHUB_TOKEN", "")),
+			APIBaseURL:  firstNonEmptyStr(strings.TrimSpace(env.String("UPDATE_API_BASE_URL", "")), "https://api.github.com"),
 		},
 		LayoutStyle:    layout,
 		DefaultLocale:  locale,
