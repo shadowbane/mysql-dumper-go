@@ -23,6 +23,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"go.laravel.com/crypt"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -403,4 +404,159 @@ func TestDownloadsRestrictedToS3Only(t *testing.T) {
 	if s3Resp.Status == http.StatusForbidden {
 		t.Fatalf("expected S3 download to be allowed, got 403")
 	}
+}
+
+func TestDestinationsIndexIncludesStorageUsage(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	admin, logRec := seedBackupLogForDestTest(t, client)
+	now := time.Now().UTC()
+
+	s3Dest := models.BackupDestination{
+		Name:      "YV Backup S3",
+		Driver:    models.DestinationDriverS3,
+		Disk:      "s3",
+		Path:      "database-backups",
+		IsActive:  true,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := model.Create(ctx, &s3Dest); err != nil {
+		t.Fatal(err)
+	}
+
+	sftpDest := models.BackupDestination{
+		Name:      "SFTP on Vitka",
+		Driver:    models.DestinationDriverSFTP,
+		Disk:      "sftp",
+		Path:      "database-backups",
+		IsActive:  true,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := model.Create(ctx, &sftpDest); err != nil {
+		t.Fatal(err)
+	}
+
+	morph := models.BackupLogMorphType
+	logID := logRec.ID
+	deletedAt := now
+	files := []models.File{
+		{
+			Filename:     "b1.zip",
+			Path:         "database-backups/b1.zip",
+			Disk:         "s3",
+			SizeBytes:    1024,
+			FileableType: &morph,
+			FileableID:   &logID,
+			CreatedAt:    now,
+			UpdatedAt:    now,
+		},
+		{
+			Filename:     "b2.zip",
+			Path:         "database-backups/b2.zip",
+			Disk:         "s3",
+			SizeBytes:    2048,
+			FileableType: &morph,
+			FileableID:   &logID,
+			CreatedAt:    now,
+			UpdatedAt:    now,
+		},
+		{
+			Filename:     "deleted.zip",
+			Path:         "database-backups/deleted.zip",
+			Disk:         "s3",
+			SizeBytes:    999999,
+			FileableType: &morph,
+			FileableID:   &logID,
+			CreatedAt:    now,
+			UpdatedAt:    now,
+			DeletedAt:    &deletedAt,
+		},
+	}
+	for i := range files {
+		if err := model.Create(ctx, &files[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res := client.ActingAs(&admin).Get("/destinations")
+	res.AssertOK()
+
+	for _, want := range []string{
+		`"storage_bytes":3072`,
+		`"human_storage_size":"3.00 KB"`,
+		`"files_count":2`,
+		`"storage_bytes":0`,
+		`"human_storage_size":"0 B"`,
+		`"files_count":0`,
+	} {
+		if !strings.Contains(res.Body, want) {
+			t.Fatalf("expected destinations response to contain %s, body: %s", want, res.Body)
+		}
+	}
+}
+
+func TestDestinationCapacityEndpoint(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	admin, _ := seedBackupLogForDestTest(t, client)
+	now := time.Now().UTC()
+
+	localCfg := db.NewJSON(models.DestinationConfigJSON{
+		Root: t.TempDir(),
+	})
+	localDest := models.BackupDestination{
+		Name:      "Local Disk",
+		Driver:    models.DestinationDriverLocal,
+		Disk:      "local-cap",
+		Path:      "backups",
+		IsActive:  true,
+		Config:    &localCfg,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := model.Create(ctx, &localDest); err != nil {
+		t.Fatal(err)
+	}
+
+	s3Cfg := db.NewJSON(models.DestinationConfigJSON{
+		Bucket: "my-bucket",
+		Region: "ap-southeast-1",
+	})
+	s3Dest := models.BackupDestination{
+		Name:      "S3 Disk",
+		Driver:    models.DestinationDriverS3,
+		Disk:      "s3-cap",
+		Path:      "backups",
+		IsActive:  true,
+		Config:    &s3Cfg,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := model.Create(ctx, &s3Dest); err != nil {
+		t.Fatal(err)
+	}
+
+	authed := client.ActingAs(&admin)
+
+	capRes := authed.GetJSON("/destinations/" + localDest.ID + "/capacity")
+	capRes.AssertOK()
+	for _, want := range []string{`"total_bytes":`, `"available_bytes":`, `"human_available":`, `"human_total":`} {
+		if !strings.Contains(capRes.Body, want) {
+			t.Fatalf("expected capacity JSON to contain %s, body: %s", want, capRes.Body)
+		}
+	}
+
+	// Subsequent /destinations index includes the cached storage_capacity.
+	indexRes := authed.Get("/destinations")
+	indexRes.AssertOK()
+	if !strings.Contains(indexRes.Body, `"storage_capacity":{`) {
+		t.Fatalf("expected /destinations to include cached storage_capacity, body: %s", indexRes.Body)
+	}
+
+	// S3 capacity check returns 422.
+	authed.GetJSON("/destinations/" + s3Dest.ID + "/capacity").AssertStatus(http.StatusUnprocessableEntity)
 }

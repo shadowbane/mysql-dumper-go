@@ -31,6 +31,12 @@ type ConnectionTester interface {
 	TestConnection(ctx context.Context) error
 }
 
+// CapacityChecker is an optional interface implemented by filesystem-backed
+// destinations (Local and SFTP) to report total and available disk space.
+type CapacityChecker interface {
+	StorageCapacity(ctx context.Context) (*models.DestinationStorageCapacity, error)
+}
+
 // CanDownload reports whether direct backup downloads are allowed for d.
 // Only S3-compatible destinations are downloadable (via presigned URLs).
 func CanDownload(d Destination) bool {

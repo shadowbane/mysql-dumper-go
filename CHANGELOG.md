@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-30
+
+### Added
+
+- **Per-Destination Backup Storage & Disk Capacity (`/destinations`, `services/destinations`):** Added a **Storage** column on `/destinations` showing DB-tracked backup usage (`size_bytes` and active file count per disk from `files WHERE deleted_at IS NULL`) plus real filesystem capacity (`total`, `used`, and `available` space with a color-coded usage bar and manual refresh button) for **Local** (`syscall.Statfs`) and **SFTP** (`statvfs@openssh.com` with POSIX `df -Pk` SSH fallback) destinations via a 5-minute cached `GET /destinations/{destination}/capacity` endpoint.
+
 ## [2.5.3] - 2026-12-30
 
 ### Fixed
@@ -134,7 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.3...HEAD
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.3...v2.6.0
 [2.5.3]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.0...v2.5.1

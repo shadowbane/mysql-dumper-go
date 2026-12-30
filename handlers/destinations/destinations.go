@@ -13,6 +13,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/cache"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -28,6 +29,18 @@ import (
 )
 
 var diskSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+const capacityCacheTTL = 5 * time.Minute
+
+func capacityCacheKey(id string) string {
+	return "destinations:capacity:" + id
+}
+
+type diskUsageRow struct {
+	Disk       string `db:"disk"`
+	FilesCount int64  `db:"files_count"`
+	TotalBytes int64  `db:"total_bytes"`
+}
 
 type DestinationForm struct {
 	ID       string `json:"id"`
@@ -142,6 +155,45 @@ func Index(r *web.Request) *web.Response {
 		paged = filtered[offset:end]
 	} else {
 		paged = []models.BackupDestination{}
+	}
+
+	if len(paged) > 0 {
+		seenDisks := make(map[string]struct{}, len(paged))
+		diskArgs := make([]any, 0, len(paged))
+		for i := range paged {
+			d := paged[i].Disk
+			if _, ok := seenDisks[d]; !ok {
+				seenDisks[d] = struct{}{}
+				diskArgs = append(diskArgs, d)
+			}
+		}
+
+		usageRows, err := db.Table("files").
+			SelectRaw("disk, COUNT(*) AS files_count, COALESCE(SUM(size_bytes), 0) AS total_bytes").
+			WhereNull("deleted_at").
+			WhereIn("disk", diskArgs).
+			GroupBy("disk").
+			Get[diskUsageRow](r)
+		if err != nil {
+			return web.Fail(err)
+		}
+
+		usageByDisk := make(map[string]diskUsageRow, len(usageRows))
+		for _, row := range usageRows {
+			usageByDisk[row.Disk] = row
+		}
+		for i := range paged {
+			u := usageByDisk[paged[i].Disk]
+			paged[i].StorageBytes = u.TotalBytes
+			paged[i].FilesCount = u.FilesCount
+			paged[i].HumanStorageSize = models.FormatBytes(u.TotalBytes)
+			if paged[i].Driver == models.DestinationDriverLocal || paged[i].Driver == models.DestinationDriverSFTP {
+				if cached, ok, err := cache.Get[models.DestinationStorageCapacity](r, capacityCacheKey(paged[i].ID)); err == nil && ok {
+					cp := cached
+					paged[i].StorageCapacity = &cp
+				}
+			}
+		}
 	}
 
 	svc := services.From(r)
@@ -275,6 +327,7 @@ func Update(r *web.Request) *web.Response {
 	if err := model.Save(r, &rec); err != nil {
 		return web.Fail(err)
 	}
+	_ = cache.Forget(r, capacityCacheKey(rec.ID))
 	activitylog.Record(r, activitylog.Entry{
 		LogName:     "destination",
 		Event:       "updated",
@@ -299,6 +352,7 @@ func ToggleActive(r *web.Request) *web.Response {
 	if err := model.Save(r, &rec); err != nil {
 		return web.Fail(err)
 	}
+	_ = cache.Forget(r, capacityCacheKey(rec.ID))
 	msg := "Backup destination disabled."
 	if rec.IsActive {
 		msg = "Backup destination enabled."
@@ -339,6 +393,7 @@ func Destroy(r *web.Request) *web.Response {
 		slog.ErrorContext(r, "failed to delete destination", "destination_id", rec.ID, "error", err)
 		return web.Redirect("/destinations").With("warning", "Unable to delete this destination. Please deactivate it instead.")
 	}
+	_ = cache.Forget(r, capacityCacheKey(rec.ID))
 	activitylog.Record(r, activitylog.Entry{
 		LogName:     "destination",
 		Event:       "deleted",
@@ -365,6 +420,46 @@ func TestConnection(r *web.Request) *web.Response {
 		return web.JSON(map[string]any{"success": false, "message": err.Error()}).WithStatus(http.StatusUnprocessableEntity)
 	}
 	return runConnectionTest(r, dest)
+}
+
+func StorageCapacity(r *web.Request) *web.Response {
+	if err := auth.Authorize(r, policies.ManageDestinations()); err != nil {
+		return web.Fail(err)
+	}
+	rec, err := model.Find[models.BackupDestination](r, r.PathValue("destination"))
+	if err != nil {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	svc := services.From(r)
+	dest, err := destsvc.BuildFromModel(rec, svc.Vault, svc.BasePath)
+	if err != nil {
+		return web.JSON(map[string]any{"message": err.Error()}).WithStatus(http.StatusUnprocessableEntity)
+	}
+	checker, ok := dest.(destsvc.CapacityChecker)
+	if !ok {
+		return web.JSON(map[string]any{
+			"message": "Storage capacity is only available for Local and SFTP destinations.",
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+
+	q := r.URL.Query().Get("refresh")
+	force := q == "1" || q == "true"
+	key := capacityCacheKey(rec.ID)
+	if !force {
+		if cached, ok, err := cache.Get[models.DestinationStorageCapacity](r, key); err == nil && ok {
+			return web.JSON(map[string]any{"capacity": cached})
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(r, 15*time.Second)
+	defer cancel()
+	capInfo, err := checker.StorageCapacity(ctx)
+	if err != nil {
+		return web.JSON(map[string]any{"message": err.Error()}).WithStatus(http.StatusBadGateway)
+	}
+	_ = cache.Put(r, key, *capInfo, capacityCacheTTL)
+	return web.JSON(map[string]any{"capacity": capInfo})
 }
 
 func TestConnectionData(r *web.Request) *web.Response {

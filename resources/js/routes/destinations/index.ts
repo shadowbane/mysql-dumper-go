@@ -29,3 +29,8 @@ export const testConnection = (id: string | { id: string }, options?: RouteQuery
     makeRoute(`/destinations/${extractId(id)}/test`, 'post')(options);
 testConnection.url = (id: string | { id: string }, options?: RouteQueryOptions) =>
     makeRoute(`/destinations/${extractId(id)}/test`, 'post').url(options);
+
+export const capacity = (id: string | { id: string }, options?: RouteQueryOptions) =>
+    makeRoute(`/destinations/${extractId(id)}/capacity`, 'get')(options);
+capacity.url = (id: string | { id: string }, options?: RouteQueryOptions) =>
+    makeRoute(`/destinations/${extractId(id)}/capacity`, 'get').url(options);

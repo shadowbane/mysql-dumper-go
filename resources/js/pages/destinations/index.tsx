@@ -6,18 +6,29 @@ import { type ColumnConfig } from '@/components/ui/data-table/columns/types';
 import { Switch } from '@/components/ui/switch';
 import AppLayout from '@/layouts/app-layout';
 import {
+    capacity as destinationCapacity,
     create as destinationCreate,
     index as destinationsIndex,
     testConnection,
     toggle as destinationToggle,
 } from '@/routes/destinations';
 import { type BreadcrumbItem } from '@/types';
-import { type BackupDestination } from '@/types/destination';
+import { type BackupDestination, type DestinationStorageCapacity } from '@/types/destination';
 import { type PaginatedResponse } from '@/types/paginated-response';
 import { Head, router } from '@inertiajs/react';
 import axios from 'axios';
-import { Cloud, FolderOpen, HardDrive, Info, KeyRound, PlugZap, Power, ShieldCheck } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import {
+    Cloud,
+    FolderOpen,
+    HardDrive,
+    Info,
+    KeyRound,
+    PlugZap,
+    Power,
+    RefreshCw,
+    ShieldCheck,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -66,6 +77,140 @@ function targetSummary(dest: BackupDestination): string {
         return cfg.host ? `${cfg.username ? `${cfg.username}@` : ''}${cfg.host}:${cfg.port || 22}` : '—';
     }
     return cfg.root || 'storage/app/private';
+}
+
+function DestinationStorageCell({ row }: { row: BackupDestination }) {
+    const supportsCapacity = row.driver === 'local' || row.driver === 'sftp';
+    const [capacity, setCapacity] = useState<DestinationStorageCapacity | null>(
+        row.storage_capacity ?? null,
+    );
+    const [loading, setLoading] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const fetchedIdRef = useRef<string | null>(null);
+
+    const loadCapacity = useCallback(
+        async (refresh = false, isCancelled?: () => boolean) => {
+            setLoading(true);
+            setErrorMsg(null);
+            try {
+                const url = refresh
+                    ? destinationCapacity.url(row.id, { query: { refresh: 1 } })
+                    : destinationCapacity.url(row.id);
+                const res = await axios.get<{ capacity: DestinationStorageCapacity }>(url);
+                if (!isCancelled?.() && res.data?.capacity) {
+                    setCapacity(res.data.capacity);
+                }
+            } catch (err: unknown) {
+                if (!isCancelled?.()) {
+                    const msg =
+                        axios.isAxiosError(err) && err.response?.data?.message
+                            ? String(err.response.data.message)
+                            : 'Disk info unavailable';
+                    setErrorMsg(msg);
+                }
+            } finally {
+                if (!isCancelled?.()) {
+                    setLoading(false);
+                }
+            }
+        },
+        [row.id],
+    );
+
+    useEffect(() => {
+        if (!supportsCapacity) {
+            return;
+        }
+        if (row.storage_capacity) {
+            setCapacity((prev) =>
+                prev?.checked_at === row.storage_capacity?.checked_at
+                    ? prev
+                    : (row.storage_capacity ?? null),
+            );
+            fetchedIdRef.current = row.id;
+            return;
+        }
+        if (fetchedIdRef.current === row.id) {
+            return;
+        }
+        fetchedIdRef.current = row.id;
+
+        let cancelled = false;
+        void loadCapacity(false, () => cancelled);
+        return () => {
+            cancelled = true;
+        };
+    }, [row.id, supportsCapacity, row.storage_capacity, loadCapacity]);
+
+    const barColor =
+        capacity && capacity.used_percent >= 90
+            ? 'bg-destructive'
+            : capacity && capacity.used_percent >= 80
+              ? 'bg-amber-500'
+              : 'bg-emerald-500';
+
+    return (
+        <div className="space-y-1">
+            <div className="flex items-baseline gap-1.5">
+                <span className="font-mono text-xs font-medium text-foreground">
+                    {row.human_storage_size || '0 B'}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                    · {row.files_count === 1 ? '1 file' : `${row.files_count ?? 0} files`}
+                </span>
+            </div>
+
+            {supportsCapacity &&
+                (capacity ? (
+                    <div className="space-y-1" data-no-row-click="true">
+                        <div
+                            className="h-1.5 w-36 overflow-hidden rounded-full bg-muted"
+                            title={`${capacity.human_used} used (${capacity.used_percent}%) · ${capacity.human_available} free of ${capacity.human_total}`}
+                        >
+                            <div
+                                className={`h-full rounded-full transition-all ${barColor}`}
+                                style={{
+                                    width: `${Math.min(100, Math.max(0, capacity.used_percent))}%`,
+                                }}
+                            />
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <span>
+                                {capacity.human_available} free / {capacity.human_total}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => void loadCapacity(true)}
+                                disabled={loading}
+                                title="Refresh disk capacity"
+                                aria-label={`Refresh disk capacity for ${row.name}`}
+                                className="inline-flex items-center rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                            >
+                                <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+                            </button>
+                        </div>
+                    </div>
+                ) : loading ? (
+                    <div className="text-[11px] text-muted-foreground">Checking disk…</div>
+                ) : errorMsg ? (
+                    <div
+                        className="flex items-center gap-1 text-[11px] text-muted-foreground"
+                        data-no-row-click="true"
+                    >
+                        <span title={errorMsg}>Disk info unavailable</span>
+                        <button
+                            type="button"
+                            onClick={() => void loadCapacity(true)}
+                            title="Retry disk capacity check"
+                            aria-label={`Retry disk capacity for ${row.name}`}
+                            className="inline-flex items-center rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                            <RefreshCw className="h-3 w-3" />
+                        </button>
+                    </div>
+                ) : null)}
+        </div>
+    );
 }
 
 export default function DestinationsIndex({
@@ -146,6 +291,13 @@ export default function DestinationsIndex({
                 transform: (_value, row: BackupDestination) => (
                     <span className="font-mono text-xs">{targetSummary(row)}</span>
                 ),
+            },
+            {
+                type: 'custom',
+                name: 'storage',
+                label: 'Storage',
+                sortable: false,
+                transform: (_value, row: BackupDestination) => <DestinationStorageCell row={row} />,
             },
             {
                 type: 'custom',

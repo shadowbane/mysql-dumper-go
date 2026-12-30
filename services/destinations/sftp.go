@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/pkg/sftp"
@@ -199,6 +200,98 @@ func (s *SftpDestination) DeleteFile(ctx context.Context, file *models.File) err
 		}
 	}
 	return softDeleteFileRecord(ctx, file)
+}
+
+func (s *SftpDestination) StorageCapacity(_ context.Context) (*models.DestinationStorageCapacity, error) {
+	sshClient, client, err := s.dial()
+	if err != nil {
+		return nil, err
+	}
+	defer sshClient.Close()
+	defer client.Close()
+
+	candidates := make([]string, 0, 3)
+	seen := make(map[string]struct{}, 3)
+	addCandidate := func(p string) {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return
+		}
+		if _, ok := seen[p]; !ok {
+			seen[p] = struct{}{}
+			candidates = append(candidates, p)
+		}
+	}
+	if sub := strings.Trim(strings.TrimSpace(s.path), "/"); sub != "" {
+		addCandidate(s.fullRemotePath(sub))
+	}
+	addCandidate(strings.TrimSpace(s.cfg.Root))
+	addCandidate("/")
+
+	var existingPath string
+	for _, p := range candidates {
+		if existingPath == "" {
+			if _, statErr := client.Stat(p); statErr == nil {
+				existingPath = p
+			}
+		}
+		vfs, vfsErr := client.StatVFS(p)
+		if vfsErr == nil && vfs != nil {
+			unit := vfs.Frsize
+			if unit == 0 {
+				unit = vfs.Bsize
+			}
+			total := int64(unit * vfs.Blocks)
+			avail := int64(unit * vfs.Bavail)
+			if total > 0 {
+				return models.NewDestinationStorageCapacity(total, avail), nil
+			}
+		}
+	}
+
+	if existingPath == "" {
+		existingPath = "/"
+	}
+	if sess, sessErr := sshClient.NewSession(); sessErr == nil {
+		defer sess.Close()
+		quoted := "'" + strings.ReplaceAll(existingPath, "'", `'\''`) + "'"
+		if out, dfErr := sess.CombinedOutput("df -Pk " + quoted); dfErr == nil {
+			if total, avail, parseErr := ParseDFOutput(string(out)); parseErr == nil {
+				return models.NewDestinationStorageCapacity(total, avail), nil
+			}
+		}
+	}
+
+	return nil, errors.New("remote SFTP server does not expose disk capacity (statvfs/df unavailable)")
+}
+
+// ParseDFOutput parses POSIX `df -Pk` output (including wrapped lines and
+// mount points with spaces) and returns total and available bytes.
+func ParseDFOutput(output string) (totalBytes, availableBytes int64, err error) {
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	if len(lines) < 2 {
+		return 0, 0, errors.New("unexpected df output")
+	}
+
+	var dataFields []string
+	for _, line := range lines[1:] {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		dataFields = append(dataFields, fields...)
+	}
+
+	for i, tok := range dataFields {
+		if strings.HasSuffix(tok, "%") && i >= 3 {
+			totalKiB, err1 := strconv.ParseInt(dataFields[i-3], 10, 64)
+			availKiB, err2 := strconv.ParseInt(dataFields[i-1], 10, 64)
+			if err1 == nil && err2 == nil && totalKiB >= 0 && availKiB >= 0 {
+				return totalKiB * 1024, availKiB * 1024, nil
+			}
+		}
+	}
+	return 0, 0, errors.New("could not parse disk capacity from df output")
 }
 
 func (s *SftpDestination) Download(_ context.Context, _ *models.File) *web.Response {

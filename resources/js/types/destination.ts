@@ -17,6 +17,17 @@ export interface DestinationConfig {
     username?: string;
 }
 
+export interface DestinationStorageCapacity {
+    total_bytes: number;
+    used_bytes: number;
+    available_bytes: number;
+    used_percent: number;
+    human_total: string;
+    human_used: string;
+    human_available: string;
+    checked_at: string;
+}
+
 export interface BackupDestination {
     id: string;
     name: string;
@@ -26,6 +37,10 @@ export interface BackupDestination {
     is_active: boolean;
     config: DestinationConfig | null;
     has_secrets: boolean;
+    storage_bytes: number;
+    human_storage_size: string;
+    files_count: number;
+    storage_capacity?: DestinationStorageCapacity | null;
     created_at: string;
     updated_at: string;
 }

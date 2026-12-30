@@ -125,6 +125,7 @@ func Web(route *routing.Router, _ *config.Config) {
 		g.Delete("/destinations/{destination}", destinations.Destroy).Name("destinations.destroy")
 		g.Post("/destinations/{destination}/toggle", destinations.ToggleActive).Name("destinations.toggle")
 		g.Post("/destinations/{destination}/test", destinations.TestConnection).Name("destinations.test")
+		g.Get("/destinations/{destination}/capacity", destinations.StorageCapacity).Name("destinations.capacity")
 
 		// System Settings & Self-Update
 		g.Get("/settings", adminsettings.Index).Name("settings.index")

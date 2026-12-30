@@ -1,6 +1,7 @@
 package models
 
 import (
+	"math"
 	"time"
 
 	"go.laravel.com/db"
@@ -43,6 +44,51 @@ type DestinationSecrets struct {
 	Passphrase string `json:"passphrase,omitempty"`
 }
 
+// DestinationStorageCapacity holds real filesystem capacity metrics for
+// Local and SFTP destinations.
+type DestinationStorageCapacity struct {
+	TotalBytes     int64  `json:"total_bytes"`
+	UsedBytes      int64  `json:"used_bytes"`
+	AvailableBytes int64  `json:"available_bytes"`
+	UsedPercent    int    `json:"used_percent"`
+	HumanTotal     string `json:"human_total"`
+	HumanUsed      string `json:"human_used"`
+	HumanAvailable string `json:"human_available"`
+	CheckedAt      string `json:"checked_at"`
+}
+
+func NewDestinationStorageCapacity(totalBytes, availableBytes int64) *DestinationStorageCapacity {
+	if totalBytes < 0 {
+		totalBytes = 0
+	}
+	if availableBytes < 0 {
+		availableBytes = 0
+	}
+	if availableBytes > totalBytes {
+		availableBytes = totalBytes
+	}
+	usedBytes := totalBytes - availableBytes
+	usedPercent := 0
+	if totalBytes > 0 {
+		usedPercent = int(math.Round((float64(usedBytes) / float64(totalBytes)) * 100))
+		if usedPercent < 0 {
+			usedPercent = 0
+		} else if usedPercent > 100 {
+			usedPercent = 100
+		}
+	}
+	return &DestinationStorageCapacity{
+		TotalBytes:     totalBytes,
+		UsedBytes:      usedBytes,
+		AvailableBytes: availableBytes,
+		UsedPercent:    usedPercent,
+		HumanTotal:     FormatBytes(totalBytes),
+		HumanUsed:      FormatBytes(usedBytes),
+		HumanAvailable: FormatBytes(availableBytes),
+		CheckedAt:      time.Now().UTC().Format(time.RFC3339),
+	}
+}
+
 type BackupDestination struct {
 	model.Model
 
@@ -57,7 +103,11 @@ type BackupDestination struct {
 	CreatedAt        time.Time                       `json:"created_at"`
 	UpdatedAt        time.Time                       `json:"updated_at"`
 
-	HasSecrets bool `json:"has_secrets" db:"-"`
+	HasSecrets       bool                        `json:"has_secrets" db:"-"`
+	StorageBytes     int64                       `json:"storage_bytes" db:"-"`
+	HumanStorageSize string                      `json:"human_storage_size" db:"-"`
+	FilesCount       int64                       `json:"files_count" db:"-"`
+	StorageCapacity  *DestinationStorageCapacity `json:"storage_capacity,omitempty" db:"-"`
 }
 
 func (BackupDestination) TableName() string { return "backup_destinations" }

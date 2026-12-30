@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"go.laravel.com/config"
@@ -114,6 +115,42 @@ func (l *LocalDestination) DeleteFile(ctx context.Context, file *models.File) er
 		}
 	}
 	return softDeleteFileRecord(ctx, file)
+}
+
+func (l *LocalDestination) StorageCapacity(_ context.Context) (*models.DestinationStorageCapacity, error) {
+	base := strings.TrimSpace(l.root)
+	if base == "" {
+		if l.baseDir != "" {
+			base = filepath.Join(l.baseDir, "storage", "app", "private")
+		} else {
+			base = filepath.Join("storage", "app", "private")
+		}
+	} else if !filepath.IsAbs(base) && l.baseDir != "" {
+		base = filepath.Join(l.baseDir, base)
+	}
+
+	target := base
+	if sub := strings.Trim(strings.TrimSpace(l.path), "/"); sub != "" {
+		target = filepath.Join(base, filepath.FromSlash(sub))
+	}
+
+	probe := target
+	for {
+		if info, err := os.Stat(probe); err == nil && info.IsDir() {
+			break
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			break
+		}
+		probe = parent
+	}
+
+	total, avail, err := localDiskCapacity(probe)
+	if err != nil {
+		return nil, fmt.Errorf("stat local disk %q: %w", probe, err)
+	}
+	return models.NewDestinationStorageCapacity(total, avail), nil
 }
 
 func (l *LocalDestination) Download(_ context.Context, _ *models.File) *web.Response {
