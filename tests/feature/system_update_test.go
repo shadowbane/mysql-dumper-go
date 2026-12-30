@@ -92,9 +92,10 @@ func TestSystemUpdateEndpointsAndAuthorization(t *testing.T) {
 		CurrentVersion: "v2.3.0",
 		BasePath:       baseDir,
 		ExecPath:       execPath,
-		GOOS:           "linux",
-		GOARCH:         "amd64",
-		HTTPClient:     srv.Client(),
+		GOOS:                   "linux",
+		GOARCH:                 "amd64",
+		ProcessManagerOverride: updater.ProcessManagerStandalone,
+		HTTPClient:             srv.Client(),
 		RestartFunc:    func() { restarted.Store(true) },
 		RunBinaryCmd:   func(_ context.Context, _ string, _ ...string) ([]byte, error) { return []byte("ok"), nil },
 	}
