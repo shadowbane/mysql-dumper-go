@@ -13,9 +13,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"app/services/backupconfig"
 	"app/services/updater"
@@ -382,4 +384,236 @@ func TestUpdaterCheckReturnsRecentReleases(t *testing.T) {
 			t.Fatalf("release[%d] = %+v, want version %q with URL, Notes, PublishedAt", i, got, want)
 		}
 	}
+}
+
+func TestOrderSupervisorPrograms(t *testing.T) {
+	statusSample := `
+mysql-dumper-scheduler           RUNNING   pid 30, uptime 0:10:00
+mysql-dumper-web                 RUNNING   pid 10, uptime 0:10:00
+mysql-dumper-worker-backups_00   RUNNING   pid 25, uptime 0:10:00
+mysql-dumper-worker-mail_00      RUNNING   pid 20, uptime 0:10:00
+nginx                            RUNNING   pid 40, uptime 0:10:00
+`
+
+	t.Run("docker container orders web first, scheduler next, and backups last", func(t *testing.T) {
+		selfFound, targets := updater.OrderSupervisorPrograms(statusSample, 10, true)
+		if !selfFound {
+			t.Fatal("expected selfFound to be true")
+		}
+		want := []string{
+			"mysql-dumper-web",
+			"mysql-dumper-scheduler",
+			"mysql-dumper-worker-mail_00",
+			"nginx",
+			"mysql-dumper-worker-backups_00",
+		}
+		if !slices.Equal(targets, want) {
+			t.Fatalf("targets = %v, want %v", targets, want)
+		}
+	})
+
+	t.Run("bare-metal shared supervisor filters unrelated programs", func(t *testing.T) {
+		selfFound, targets := updater.OrderSupervisorPrograms(statusSample, 10, false)
+		if !selfFound {
+			t.Fatal("expected selfFound to be true")
+		}
+		want := []string{
+			"mysql-dumper-web",
+			"mysql-dumper-scheduler",
+			"mysql-dumper-worker-mail_00",
+			"mysql-dumper-worker-backups_00",
+		}
+		if !slices.Equal(targets, want) {
+			t.Fatalf("targets = %v, want %v", targets, want)
+		}
+	})
+
+	t.Run("standalone process not in status returns selfFound=false", func(t *testing.T) {
+		selfFound, targets := updater.OrderSupervisorPrograms("nginx RUNNING pid 40, uptime 0:10:00\n", 9999, false)
+		if selfFound {
+			t.Fatal("expected selfFound to be false")
+		}
+		if len(targets) != 0 {
+			t.Fatalf("expected 0 targets, got %v", targets)
+		}
+	})
+}
+
+func TestStartDetachedSupervisorRestarts(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "calls.log")
+	fakeSup := filepath.Join(dir, "supervisorctl")
+
+	var healthChecks atomic.Int32
+	healthSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := healthChecks.Add(1)
+		if n < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer healthSrv.Close()
+
+	script := fmt.Sprintf("#!/bin/sh\necho \"noisy stdout\"\necho \"noisy stderr\" >&2\necho \"$*\" >> %q\n", logPath)
+	if err := os.WriteFile(fakeSup, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	targets := []string{
+		"mysql-dumper-web",
+		"mysql-dumper-scheduler",
+		"mysql-dumper-worker-mail_00",
+		"mysql-dumper-worker-backups_00",
+	}
+	if err := updater.StartDetachedSupervisorRestarts(fakeSup, healthSrv.URL, targets); err != nil {
+		t.Fatalf("StartDetachedSupervisorRestarts failed: %v", err)
+	}
+
+	want := "restart mysql-dumper-web\nrestart mysql-dumper-scheduler\nrestart mysql-dumper-worker-mail_00\nrestart mysql-dumper-worker-backups_00\n"
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		data, err := os.ReadFile(logPath)
+		if err == nil && string(data) == want {
+			if healthChecks.Load() < 3 {
+				t.Fatalf("expected at least 3 health checks before subsequent restarts, got %d", healthChecks.Load())
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	got, _ := os.ReadFile(logPath)
+	t.Fatalf("expected log %q, got %q (healthChecks=%d)", want, string(got), healthChecks.Load())
+}
+
+func TestUpdaterStandaloneSetsManualWorkerRestartWarning(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/shadowbane/mysql-dumper-go/releases/latest" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"tag_name": "v2.5.3",
+				"html_url": "https://github.com/shadowbane/mysql-dumper-go/releases/tag/v2.5.3",
+				"body":     "### Fixed\n- Rolling restart",
+				"assets":   []map[string]any{},
+			})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	standaloneUpdater := &updater.Updater{
+		Config:                 backupconfig.UpdateConfig{Enabled: true, GitHubRepo: "shadowbane/mysql-dumper-go", APIBaseURL: srv.URL},
+		CurrentVersion:         "v2.5.2",
+		BasePath:               t.TempDir(),
+		ExecPath:               filepath.Join(t.TempDir(), "mysql-dumper-go"),
+		ProcessManagerOverride: updater.ProcessManagerStandalone,
+		HTTPClient:             srv.Client(),
+	}
+	st, err := standaloneUpdater.Check(context.Background(), true)
+	if err != nil {
+		t.Fatalf("Check failed: %v", err)
+	}
+	if st.ProcessManager != updater.ProcessManagerStandalone || !st.ManualWorkerRestartRequired || st.RestartNotice == "" {
+		t.Fatalf("expected standalone warning fields, got %+v", st)
+	}
+
+	for _, pm := range []string{updater.ProcessManagerSupervisor, updater.ProcessManagerSystemd} {
+		managedUpdater := &updater.Updater{
+			Config:                 backupconfig.UpdateConfig{Enabled: true, GitHubRepo: "shadowbane/mysql-dumper-go", APIBaseURL: srv.URL},
+			CurrentVersion:         "v2.5.2",
+			BasePath:               t.TempDir(),
+			ExecPath:               filepath.Join(t.TempDir(), "mysql-dumper-go"),
+			ProcessManagerOverride: pm,
+			HTTPClient:             srv.Client(),
+		}
+		managedSt, err := managedUpdater.Check(context.Background(), true)
+		if err != nil {
+			t.Fatalf("Check(%s) failed: %v", pm, err)
+		}
+		if managedSt.ProcessManager != pm || managedSt.ManualWorkerRestartRequired || managedSt.RestartNotice != "" {
+			t.Fatalf("expected no manual restart warning for %s, got %+v", pm, managedSt)
+		}
+	}
+}
+
+func TestStandaloneRestartUsesExecFunc(t *testing.T) {
+	baseDir := t.TempDir()
+	execPath := filepath.Join(baseDir, "mysql-dumper-go")
+	if err := os.WriteFile(execPath, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	assetName := "mysql-dumper-go_v2.4.0_linux_amd64.tar.gz"
+	archiveBytes := makeTarGz(t, map[string]string{
+		"mysql-dumper-go": "new-binary",
+	})
+	sum := sha256.Sum256(archiveBytes)
+	checksumsBody := fmt.Sprintf("%s  %s\n", hex.EncodeToString(sum[:]), assetName)
+
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/shadowbane/mysql-dumper-go/releases/latest":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"tag_name": "v2.4.0",
+				"assets": []map[string]any{
+					{"name": assetName, "size": len(archiveBytes), "browser_download_url": srv.URL + "/dl/" + assetName},
+					{"name": "checksums.txt", "size": len(checksumsBody), "browser_download_url": srv.URL + "/dl/checksums.txt"},
+				},
+			})
+		case "/dl/" + assetName:
+			_, _ = w.Write(archiveBytes)
+		case "/dl/checksums.txt":
+			_, _ = w.Write([]byte(checksumsBody))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	var called atomic.Bool
+	var gotArgv0 string
+	var gotArgs []string
+	u := &updater.Updater{
+		Config: backupconfig.UpdateConfig{
+			Enabled:    true,
+			GitHubRepo: "shadowbane/mysql-dumper-go",
+			APIBaseURL: srv.URL,
+		},
+		CurrentVersion: "v2.3.0",
+		BasePath:       baseDir,
+		ExecPath:       execPath,
+		GOOS:           "linux",
+		GOARCH:         "amd64",
+		HTTPClient:     srv.Client(),
+		ExecFunc: func(argv0 string, argv, _ []string) error {
+			gotArgv0 = argv0
+			gotArgs = slices.Clone(argv)
+			called.Store(true)
+			return nil
+		},
+		RunBinaryCmd: func(_ context.Context, _ string, _ ...string) ([]byte, error) {
+			return []byte("ok"), nil
+		},
+	}
+
+	if _, err := u.Apply(context.Background()); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if called.Load() {
+			if gotArgv0 != execPath {
+				t.Fatalf("ExecFunc argv0 = %q, want %q", gotArgv0, execPath)
+			}
+			if len(gotArgs) == 0 || gotArgs[0] != execPath {
+				t.Fatalf("ExecFunc argv = %v, want first element %q", gotArgs, execPath)
+			}
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for standalone ExecFunc to be called")
 }

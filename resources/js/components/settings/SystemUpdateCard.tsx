@@ -19,6 +19,7 @@ import { type SystemReleaseEntry, type SystemUpdateStatus } from '@/types/system
 import axios from 'axios';
 import { format, isValid, parseISO } from 'date-fns';
 import {
+    AlertTriangle,
     ArrowUpCircle,
     CheckCircle2,
     ChevronDown,
@@ -420,10 +421,7 @@ export function SystemUpdateCard() {
                 const res = await axios.get<SystemUpdateStatus>(showSystemUpdate.url(), {
                     timeout: 3000,
                 });
-                if (
-                    res.data?.current_version === targetVersion ||
-                    res.status === 200
-                ) {
+                if (res.data?.current_version === targetVersion) {
                     if (pollTimerRef.current !== null) {
                         window.clearInterval(pollTimerRef.current);
                     }
@@ -444,10 +442,17 @@ export function SystemUpdateCard() {
                 from_version: string;
                 to_version: string;
                 restarting: boolean;
+                manual_worker_restart_required?: boolean;
+                restart_notice?: string;
             }>(applySystemUpdate.url());
             toast.success(
                 `Updated to ${res.data.to_version}. Restarting application...`,
             );
+            if (res.data.manual_worker_restart_required) {
+                toast.warning(
+                    'Standalone mode: remember to manually restart queue:work and schedule:work after the web server comes back up.',
+                );
+            }
             startRestartPoll(res.data.to_version);
         } catch (err: unknown) {
             const msg =
@@ -526,15 +531,26 @@ export function SystemUpdateCard() {
                                         <AlertDialogTitle>
                                             Update to {status.latest_version}?
                                         </AlertDialogTitle>
-                                        <AlertDialogDescription>
-                                            This will download{' '}
-                                            <span className="font-mono">{status.asset_name}</span>
-                                            {status.asset_size
-                                                ? ` (${formatBytes(status.asset_size)})`
-                                                : ''}
-                                            , verify its SHA-256 checksum, run database
-                                            migrations, replace the running binary, and restart
-                                            the application.
+                                        <AlertDialogDescription asChild>
+                                            <div className="space-y-3 text-sm text-muted-foreground">
+                                                <p>
+                                                    This will download{' '}
+                                                    <span className="font-mono">{status.asset_name}</span>
+                                                    {status.asset_size
+                                                        ? ` (${formatBytes(status.asset_size)})`
+                                                        : ''}
+                                                    , verify its SHA-256 checksum, run database
+                                                    migrations, replace the running binary, and
+                                                    restart the application.
+                                                </p>
+                                                {status.manual_worker_restart_required &&
+                                                    status.restart_notice && (
+                                                        <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                                                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                                            <span>{status.restart_notice}</span>
+                                                        </div>
+                                                    )}
+                                            </div>
                                         </AlertDialogDescription>
                                     </AlertDialogHeader>
                                     <AlertDialogFooter>
@@ -611,6 +627,15 @@ export function SystemUpdateCard() {
                                 Waiting for the restarted server to come back online...
                             </div>
                         )}
+
+                        {status.can_self_update &&
+                            status.manual_worker_restart_required &&
+                            status.restart_notice && (
+                                <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                    <span>{status.restart_notice}</span>
+                                </div>
+                            )}
 
                         {status.unsupported_reason && (
                             <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">

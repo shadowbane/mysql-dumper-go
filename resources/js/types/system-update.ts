@@ -13,6 +13,9 @@ export interface SystemUpdateStatus {
     is_dev: boolean;
     can_self_update: boolean;
     unsupported_reason?: string;
+    process_manager?: 'supervisor' | 'systemd' | 'standalone' | string;
+    manual_worker_restart_required?: boolean;
+    restart_notice?: string;
     release_url?: string;
     release_notes?: string;
     published_at?: string;

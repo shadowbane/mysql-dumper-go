@@ -102,7 +102,7 @@ func TestSystemUpdateEndpointsAndAuthorization(t *testing.T) {
 	authedAdmin := client.ActingAs(&admin)
 	statusRes := authedAdmin.GetJSON("/system/update?refresh=1")
 	statusRes.AssertOK()
-	if !strings.Contains(statusRes.Body, `"latest_version":"v2.4.0"`) || !strings.Contains(statusRes.Body, `"can_self_update":true`) {
+	if !strings.Contains(statusRes.Body, `"latest_version":"v2.4.0"`) || !strings.Contains(statusRes.Body, `"can_self_update":true`) || !strings.Contains(statusRes.Body, `"process_manager":"standalone"`) || !strings.Contains(statusRes.Body, `"manual_worker_restart_required":true`) {
 		t.Fatalf("unexpected system update status response: %s", statusRes.Body)
 	}
 

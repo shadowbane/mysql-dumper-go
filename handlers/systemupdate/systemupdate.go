@@ -11,6 +11,8 @@ import (
 	"app/policies"
 	"app/services"
 	"app/services/activitylog"
+	"app/services/queuestatus"
+	"app/services/updater"
 )
 
 func Show(r *web.Request) *web.Response {
@@ -49,6 +51,10 @@ func Store(r *web.Request) *web.Response {
 		return web.JSON(map[string]any{
 			"message": err.Error(),
 		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+
+	if res.ProcessManager == updater.ProcessManagerSystemd {
+		_, _ = queuestatus.SignalRestart(r)
 	}
 
 	activitylog.Record(r, activitylog.Entry{

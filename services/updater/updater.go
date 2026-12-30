@@ -29,6 +29,12 @@ import (
 const (
 	cacheTTL       = 5 * time.Minute
 	maxArchiveSize = 512 << 20 // 512 MiB safety cap
+
+	ProcessManagerSupervisor = "supervisor"
+	ProcessManagerSystemd    = "systemd"
+	ProcessManagerStandalone = "standalone"
+
+	standaloneRestartNotice = "Not running under Supervisor or systemd: the web server will restart automatically, but standalone queue:work and schedule:work processes must be restarted manually after updating."
 )
 
 var (
@@ -44,39 +50,48 @@ type ReleaseEntry struct {
 }
 
 type Status struct {
-	Enabled           bool           `json:"enabled"`
-	CurrentVersion    string         `json:"current_version"`
-	LatestVersion     string         `json:"latest_version"`
-	UpdateAvailable   bool           `json:"update_available"`
-	IsDev             bool           `json:"is_dev"`
-	CanSelfUpdate     bool           `json:"can_self_update"`
-	UnsupportedReason string         `json:"unsupported_reason,omitempty"`
-	ReleaseURL        string         `json:"release_url,omitempty"`
-	ReleaseNotes      string         `json:"release_notes,omitempty"`
-	PublishedAt       string         `json:"published_at,omitempty"`
-	Releases          []ReleaseEntry `json:"releases,omitempty"`
-	AssetName         string         `json:"asset_name,omitempty"`
-	AssetSize         int64          `json:"asset_size,omitempty"`
-	CheckedAt         string         `json:"checked_at"`
+	Enabled                     bool           `json:"enabled"`
+	CurrentVersion              string         `json:"current_version"`
+	LatestVersion               string         `json:"latest_version"`
+	UpdateAvailable             bool           `json:"update_available"`
+	IsDev                       bool           `json:"is_dev"`
+	CanSelfUpdate               bool           `json:"can_self_update"`
+	UnsupportedReason           string         `json:"unsupported_reason,omitempty"`
+	ProcessManager              string         `json:"process_manager,omitempty"`
+	ManualWorkerRestartRequired bool           `json:"manual_worker_restart_required,omitempty"`
+	RestartNotice               string         `json:"restart_notice,omitempty"`
+	ReleaseURL                  string         `json:"release_url,omitempty"`
+	ReleaseNotes                string         `json:"release_notes,omitempty"`
+	PublishedAt                 string         `json:"published_at,omitempty"`
+	Releases                    []ReleaseEntry `json:"releases,omitempty"`
+	AssetName                   string         `json:"asset_name,omitempty"`
+	AssetSize                   int64          `json:"asset_size,omitempty"`
+	CheckedAt                   string         `json:"checked_at"`
 }
 
 type ApplyResult struct {
-	FromVersion     string `json:"from_version"`
-	ToVersion       string `json:"to_version"`
-	Restarting      bool   `json:"restarting"`
-	MigrationOutput string `json:"migration_output,omitempty"`
+	FromVersion                 string `json:"from_version"`
+	ToVersion                   string `json:"to_version"`
+	Restarting                  bool   `json:"restarting"`
+	ProcessManager              string `json:"process_manager,omitempty"`
+	ManualWorkerRestartRequired bool   `json:"manual_worker_restart_required,omitempty"`
+	RestartNotice               string `json:"restart_notice,omitempty"`
+	MigrationOutput             string `json:"migration_output,omitempty"`
 }
 
 type Updater struct {
-	Config         backupconfig.UpdateConfig
-	CurrentVersion string
-	BasePath       string
-	ExecPath       string
-	GOOS           string
-	GOARCH         string
-	HTTPClient     *http.Client
-	RestartFunc    func()
-	RunBinaryCmd   func(ctx context.Context, bin string, args ...string) ([]byte, error)
+	Config                 backupconfig.UpdateConfig
+	CurrentVersion         string
+	BasePath               string
+	ExecPath               string
+	GOOS                   string
+	GOARCH                 string
+	HealthURL              string
+	ProcessManagerOverride string
+	HTTPClient             *http.Client
+	RestartFunc            func()
+	ExecFunc               func(argv0 string, argv, envv []string) error
+	RunBinaryCmd           func(ctx context.Context, bin string, args ...string) ([]byte, error)
 
 	applying     sync.Mutex
 	cacheMu      sync.RWMutex
@@ -91,7 +106,7 @@ func New(cfg backupconfig.UpdateConfig, basePath, currentVersion string) *Update
 	if resolved, err := filepath.EvalSymlinks(execPath); err == nil && resolved != "" {
 		execPath = resolved
 	}
-	return &Updater{
+	u := &Updater{
 		Config:         cfg,
 		CurrentVersion: strings.TrimSpace(currentVersion),
 		BasePath:       basePath,
@@ -99,11 +114,12 @@ func New(cfg backupconfig.UpdateConfig, basePath, currentVersion string) *Update
 		GOOS:           runtime.GOOS,
 		GOARCH:         runtime.GOARCH,
 		HTTPClient:     &http.Client{Timeout: 2 * time.Minute},
-		RestartFunc:    defaultRestart,
 		RunBinaryCmd: func(ctx context.Context, bin string, args ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, bin, args...).CombinedOutput()
 		},
 	}
+	u.RestartFunc = u.defaultRestart
+	return u
 }
 
 type ghRelease struct {
@@ -142,11 +158,17 @@ func (u *Updater) Check(ctx context.Context, forceRefresh bool) (*Status, error)
 	}
 	isDev := strings.EqualFold(cur, "dev")
 
+	pm := u.ProcessManager()
 	status := &Status{
-		Enabled:        u.Config.Enabled,
-		CurrentVersion: cur,
-		IsDev:          isDev,
-		CheckedAt:      time.Now().UTC().Format(time.RFC3339),
+		Enabled:                     u.Config.Enabled,
+		CurrentVersion:              cur,
+		IsDev:                       isDev,
+		ProcessManager:              pm,
+		ManualWorkerRestartRequired: pm == ProcessManagerStandalone,
+		CheckedAt:                   time.Now().UTC().Format(time.RFC3339),
+	}
+	if status.ManualWorkerRestartRequired {
+		status.RestartNotice = standaloneRestartNotice
 	}
 
 	if !u.Config.Enabled {
@@ -376,16 +398,23 @@ func (u *Updater) Apply(ctx context.Context) (*ApplyResult, error) {
 
 	restart := u.RestartFunc
 	if restart == nil {
-		restart = defaultRestart
+		restart = u.defaultRestart
 	}
 	time.AfterFunc(1200*time.Millisecond, restart)
 
-	return &ApplyResult{
-		FromVersion:     status.CurrentVersion,
-		ToVersion:       status.LatestVersion,
-		Restarting:      true,
-		MigrationOutput: strings.TrimSpace(string(migOut)),
-	}, nil
+	pm := u.ProcessManager()
+	res := &ApplyResult{
+		FromVersion:                 status.CurrentVersion,
+		ToVersion:                   status.LatestVersion,
+		Restarting:                  true,
+		ProcessManager:              pm,
+		ManualWorkerRestartRequired: pm == ProcessManagerStandalone,
+		MigrationOutput:             strings.TrimSpace(string(migOut)),
+	}
+	if res.ManualWorkerRestartRequired {
+		res.RestartNotice = standaloneRestartNotice
+	}
+	return res, nil
 }
 
 func (u *Updater) fetchLatestRelease(ctx context.Context) (*ghRelease, error) {
@@ -701,18 +730,175 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	return out.Close()
 }
 
-func defaultRestart() {
-	if supPath, err := exec.LookPath("supervisorctl"); err == nil {
-		if err := exec.Command(supPath, "status").Run(); err == nil {
-			if out, err := exec.Command(supPath, "restart", "all").CombinedOutput(); err == nil {
-				slog.Info("supervisorctl restart all succeeded", "output", strings.TrimSpace(string(out)))
+func detectSupervisor() (supPath string, supPID int, statusOut string, managed bool) {
+	supPath, err := exec.LookPath("supervisorctl")
+	if err != nil {
+		return "", 0, "", false
+	}
+	pidOut, err := exec.Command(supPath, "pid").Output()
+	if err != nil {
+		return supPath, 0, "", false
+	}
+	supPID, _ = strconv.Atoi(strings.TrimSpace(string(pidOut)))
+	if supPID <= 0 {
+		return supPath, 0, "", false
+	}
+	rawStatus, _ := exec.Command(supPath, "status").Output()
+	statusOut = string(rawStatus)
+	selfFound, _ := OrderSupervisorPrograms(statusOut, os.Getpid(), supPID == 1)
+	managed = os.Getppid() == supPID || selfFound
+	return supPath, supPID, statusOut, managed
+}
+
+// ProcessManager reports whether the running process is managed by Supervisor,
+// systemd, or running standalone.
+func (u *Updater) ProcessManager() string {
+	if u.ProcessManagerOverride != "" {
+		return u.ProcessManagerOverride
+	}
+	if _, _, _, managed := detectSupervisor(); managed {
+		return ProcessManagerSupervisor
+	}
+	if os.Getenv("INVOCATION_ID") != "" || os.Getenv("NOTIFY_SOCKET") != "" {
+		return ProcessManagerSystemd
+	}
+	return ProcessManagerStandalone
+}
+
+func (u *Updater) healthURL() string {
+	if strings.TrimSpace(u.HealthURL) != "" {
+		return strings.TrimSpace(u.HealthURL)
+	}
+	port := strings.TrimSpace(os.Getenv("SERVER_PORT"))
+	if port == "" {
+		port = "8080"
+	}
+	return fmt.Sprintf("http://127.0.0.1:%s/up", port)
+}
+
+func (u *Updater) defaultRestart() {
+	if supPath, supPID, statusOut, managed := detectSupervisor(); managed {
+		_, targets := OrderSupervisorPrograms(statusOut, os.Getpid(), supPID == 1)
+		if len(targets) == 0 && supPID == 1 {
+			targets = []string{"all"}
+		}
+		if len(targets) > 0 {
+			if err := StartDetachedSupervisorRestarts(supPath, u.healthURL(), targets); err == nil {
+				slog.Info("scheduled rolling supervisorctl restarts", "targets", targets)
 				return
 			} else {
-				slog.Warn("supervisorctl restart all failed, falling back to SIGTERM", "error", err, "output", strings.TrimSpace(string(out)))
+				slog.Warn("detached supervisorctl restart failed, falling back to exec", "error", err)
 			}
 		}
 	}
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+
+	execFn := u.ExecFunc
+	if execFn == nil {
+		execFn = execProcess
+	}
+	if execPath := u.execPath(); execPath != "" {
+		argv := append([]string{execPath}, os.Args[1:]...)
+		slog.Info("re-execing updated binary in place", "exec_path", execPath)
+		if err := execFn(execPath, argv, os.Environ()); err != nil {
+			slog.Warn("in-place exec failed, falling back to terminate", "error", err)
+		} else {
+			return
+		}
+	}
+
+	terminateSelf()
+}
+
+// OrderSupervisorPrograms parses `supervisorctl status` output and returns the
+// ordered list of program names for a rolling restart: the current web process
+// first, scheduler next, other workers next, and backup workers last.
+func OrderSupervisorPrograms(statusOutput string, myPID int, includeAll bool) (bool, []string) {
+	var selfProg string
+	var schedulers []string
+	var otherWorkers []string
+	var backups []string
+	seen := make(map[string]struct{})
+
+	pidComma := fmt.Sprintf("pid %d,", myPID)
+	pidExact := fmt.Sprintf("pid %d", myPID)
+
+	for _, rawLine := range strings.Split(statusOutput, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		name := fields[0]
+		if _, dup := seen[name]; dup {
+			continue
+		}
+
+		isSelf := myPID > 0 && (strings.Contains(line, pidComma) || strings.HasSuffix(line, pidExact) || strings.Contains(line, pidExact+" "))
+		if !isSelf && !includeAll && !strings.HasPrefix(name, "mysql-dumper") {
+			continue
+		}
+		seen[name] = struct{}{}
+
+		lowerName := strings.ToLower(name)
+		switch {
+		case isSelf:
+			selfProg = name
+		case strings.Contains(lowerName, "schedul"):
+			schedulers = append(schedulers, name)
+		case strings.Contains(lowerName, "backup"):
+			backups = append(backups, name)
+		default:
+			otherWorkers = append(otherWorkers, name)
+		}
+	}
+
+	var ordered []string
+	if selfProg != "" {
+		ordered = append(ordered, selfProg)
+	}
+	ordered = append(ordered, schedulers...)
+	ordered = append(ordered, otherWorkers...)
+	ordered = append(ordered, backups...)
+	return selfProg != "", ordered
+}
+
+// StartDetachedSupervisorRestarts launches a session-detached shell loop that
+// restarts the web program first, waits for healthURL to respond HTTP 200
+// (so the container stays alive with a running process), and then restarts the
+// scheduler and workers sequentially one at a time.
+func StartDetachedSupervisorRestarts(supPath, healthURL string, targets []string) error {
+	if len(targets) == 0 {
+		return nil
+	}
+	script := `sup="$1"; health_url="$2"; web_prog="$3"; shift 3
+"$sup" restart "$web_prog"
+if [ "$#" -gt 0 ] && [ -n "$health_url" ] && command -v curl >/dev/null 2>&1; then
+	i=0
+	while [ "$i" -lt 60 ]; do
+		if curl -fsS --max-time 2 "$health_url" >/dev/null 2>&1; then
+			break
+		fi
+		i=$((i + 1))
+		sleep 1
+	done
+fi
+for prog in "$@"; do
+	"$sup" restart "$prog"
+done`
+
+	args := make([]string, 0, len(targets)+5)
+	args = append(args, "-c", script, "_", supPath, healthURL)
+	args = append(args, targets...)
+
+	cmd := exec.Command("/bin/sh", args...)
+	cmd.Stdin = nil
+	cmd.Stdout = nil
+	cmd.Stderr = nil
+	detachCmd(cmd)
+	return cmd.Start()
 }
 
 func (u *Updater) httpClient() *http.Client {

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.3] - 2026-12-30
+
+### Fixed
+
+- **Rolling Supervisor Self-Update Restarts (`services/updater/updater.go`, `restart_unix.go`, `restart_other.go`):** Fixed `supervisorctl restart all` being killed mid-restart by `stopasgroup=true`/`killasgroup=true` (and closed pipes), leaving Supervisor programs stopped. Replaced it with a `Setsid`-detached rolling restart that restarts the web server first, waits until `http://127.0.0.1:${SERVER_PORT}/up` responds HTTP `200`, and then restarts the scheduler and workers sequentially (`scheduler` -> `mail` -> `backups`), while keeping `queuestatus.SignalRestart` gated strictly to `systemd`.
+
+### Changed
+
+- **Universal Standalone Restart & Process Manager Warning (`services/updater/updater.go`, `handlers/systemupdate/systemupdate.go`, `SystemUpdateCard.tsx`):** Added `syscall.Exec` in-place binary re-exec for non-Supervisor deployments (`systemd` and standalone CLI), added process manager detection (`supervisor`, `systemd`, `standalone`) with amber UI/dialog/toast warnings when standalone `queue:work` and `schedule:work` processes require a manual restart, and tightened frontend restart polling to reload only after `current_version === targetVersion`.
+
 ## [2.5.2] - 2026-12-29
 
 ### Changed
@@ -124,7 +134,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development & Proxy Support:** Air hot-reload scripts (`npm run dev`, `dev:server`, `dev:air`, `dev:queue`, `dev:vite`), Herd TLS auto-detection in `vite.config.ts`, and `TRUSTED_PROXIES` middleware support for HTTPS reverse proxies.
 - **Automated Test Suite:** 29 unit, workflow, S3/SFTP integration, auth/validation, HTTPS proxy, and feature tests.
 
-[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.2...HEAD
+[unreleased]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.3...HEAD
+[2.5.3]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/shadowbane/mysql-dumper-go/compare/v2.4.0...v2.5.0
